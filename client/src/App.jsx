@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Navigate, Routes, Route, useLocation } from 'react-router-dom';
+import { usePageScroll } from './lib/usePageScroll.js';
 import Navbar from './components/Navbar.jsx';
 import Footer from './components/Footer.jsx';
 import Home from './pages/Home.jsx';
@@ -26,7 +27,7 @@ import Notifications from './pages/Notifications.jsx';
 export default function App() {
   const { pathname } = useLocation();
   const main = useRef(null);
-  const previousPath = useRef(pathname);
+  usePageScroll(main);
 
   useEffect(() => {
     const titles = {
@@ -48,11 +49,6 @@ export default function App() {
       '/account/listings/new': 'নতুন ফসলের বিজ্ঞাপন',
     };
     document.title = `${titles[pathname] || (/^\/orders\/[^/]+\/replacements$/.test(pathname) ? 'বিকল্প কৃষক বেছে নিন' : /^\/orders\/[^/]+$/.test(pathname) ? 'অর্ডারের বিস্তারিত' : /^\/account\/listings\/[^/]+\/edit$/.test(pathname) ? 'বিজ্ঞাপন সম্পাদনা' : /^\/requirements\/[^/]+\/edit$/.test(pathname) ? 'ক্রয় চাহিদা সম্পাদনা' : /^\/requirements\/[^/]+\/(?:matches|combinations)$/.test(pathname) ? 'চাহিদার সঙ্গে মিলে যাওয়া ফসল' : /^\/marketplace\/[^/]+$/.test(pathname) ? 'ফসলের বিস্তারিত' : 'পাতা পাওয়া যায়নি')} | ফিল্ডব্রিজ`;
-    if (previousPath.current !== pathname) {
-      window.scrollTo({ top: 0, behavior: 'instant' });
-      main.current?.focus({ preventScroll: true });
-      previousPath.current = pathname;
-    }
   }, [pathname]);
 
   return (
