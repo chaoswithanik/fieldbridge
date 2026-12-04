@@ -34,8 +34,9 @@ const aiSearchLimit = rateLimit({
 marketplaceRouter.post('/interpret-search', aiSearchLimit, async (req, res) => {
   if (req.get('origin') !== env.clientOrigin) throw new AppError(403, 'অনুমোদিত ওয়েবসাইট থেকে আবার চেষ্টা করুন।');
   const user = await currentUser(req.cookies[SESSION_COOKIE]);
-  const filters = await interpretMarketSearch(req.body?.text, marketAccess(user).canViewPrices);
-  res.json({ success: true, filters });
+  let retried = false;
+  const filters = await interpretMarketSearch(req.body?.text, marketAccess(user).canViewPrices, () => { retried = true; });
+  res.json({ success: true, filters, retried });
 });
 
 marketplaceRouter.get('/categories', async (_req, res) => {

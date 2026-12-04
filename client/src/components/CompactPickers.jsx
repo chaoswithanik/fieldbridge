@@ -4,7 +4,7 @@ import { bangla, digits } from '../lib/registration.js';
 import './compact-pickers.css';
 
 // Browser top-layer popovers float above scrolling forms and dialogs, with nested light dismissal.
-export function FloatingPanel({ anchor, id, children, className = '', align = 'start', heightLimit, onOpen, onVisibilityChange, ...props }) {
+export function FloatingPanel({ anchor, id, children, className = '', align = 'start', heightLimit, onOpen, onVisibilityChange, popover = 'auto', ...props }) {
   const panel = useRef(null);
   const [open, setOpen] = useState(false);
   useLayoutEffect(() => {
@@ -35,7 +35,7 @@ export function FloatingPanel({ anchor, id, children, className = '', align = 's
       window.removeEventListener('resize', position);
     };
   }, [anchor, open, align, heightLimit]);
-  return <div {...props} ref={panel} id={id} popover="auto" className={'compact-popup ' + className}
+  return <div {...props} ref={panel} id={id} popover={popover} className={'compact-popup ' + className}
     onToggle={e => {
       const visible = e.currentTarget.matches(':popover-open');
       setOpen(visible);
@@ -213,6 +213,7 @@ export function SuggestInput({ choices, onPick, onChange, onBlur, onEnter, ...pr
     <input {...props} ref={anchor} role="combobox" aria-autocomplete="list" aria-controls={popup} aria-expanded={expanded}
       aria-activedescendant={active >= 0 ? popup+'-'+active : undefined}
       onFocus={() => { focused.current = true; show(); }}
+      onClick={() => { focused.current = true; show(); }}
       onBlur={e => { focused.current = false; hide(); onBlur?.(e); }}
       onChange={e => { focused.current = true; setActive(-1); onChange(e); }}
       onKeyDown={e => {
@@ -229,7 +230,8 @@ export function SuggestInput({ choices, onPick, onChange, onBlur, onEnter, ...pr
           setActive(index); document.getElementById(popup+'-'+index)?.scrollIntoView({block:'nearest'});
         }
       }} />
-    <FloatingPanel anchor={anchor} id={popup} role="listbox" aria-label="ফসলের পরামর্শ" onVisibilityChange={setExpanded} heightLimit={220} className="compact-options">
+    {/* Focus opens the list before the tap ends. Blur, Escape and selection handle dismissal. */}
+    <FloatingPanel anchor={anchor} id={popup} popover="manual" role="listbox" aria-label="ফসলের পরামর্শ" onVisibilityChange={setExpanded} heightLimit={220} className="compact-options">
       {choices.map((choice,i) => <button type="button" role="option" key={choice} id={popup+'-'+i}
         tabIndex={-1} aria-selected={active === i} onPointerDown={e => e.preventDefault()} onClick={() => pick(choice)}>{choice}</button>)}
     </FloatingPanel>

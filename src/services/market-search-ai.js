@@ -39,7 +39,9 @@ function districtInPhrase(phrase) {
 }
 
 function catalogFilters(text) {
-  const phrase = normalized(text).replace(/[?!।.]+$/u, '').trim().replace(/ (?:ache|ase|lagbe|chai|আছে|লাগবে|চাই)$/u, '');
+  const phrase = normalized(text).replace(/[?!।.]+$/u, '').trim()
+    .replace(/^(?:amar|আমার) /u, '')
+    .replace(/ (?:ache|ase|lagbe|chai|dorkar|আছে|লাগবে|চাই|দরকার)$/u, '');
   const words = phrase.split(' ');
   // Only take this shortcut when the entire query is accounted for.
   for (let split = 1; split < words.length; split++) {
@@ -64,6 +66,37 @@ const unitWords = {
 };
 function tokens(text) {
   return normalized(text).match(/\d+(?:\.\d+)?|[\p{L}\p{M}]+|[^\s]/gu) || [];
+}
+
+function catalogStockRequest(text, canViewPrices) {
+  const words = tokens(text.trim().replace(/[?!।.]+$/u, ''));
+  const number = /^\d+(?:\.\d+)?$/u;
+  const start = words.findIndex(word => number.test(word));
+  if (start < 0) return;
+
+  let end = start + 1;
+  const unitOf = word => listingUnits.find(unit => unitWords[unit].test(word));
+  let unit = unitOf(words[end]);
+  if (unit) end++;
+  const quantity = { minQuantity: words[start] };
+  if (['-', '–', '—', 'to', 'থেকে', 'theke'].includes(words[end])) {
+    if (!number.test(words[end + 1])) return;
+    quantity.maxQuantity = words[end + 1];
+    end += 2;
+    const upperUnit = unitOf(words[end]);
+    if (upperUnit) {
+      if (unit && unit !== upperUnit) return;
+      unit = upperUnit;
+      end++;
+    }
+  }
+  if (!unit) return;
+  // Only bypass the model when the rest is fully explained by the catalog.
+  const named = catalogFilters([...words.slice(0, start), ...words.slice(end)].join(' '));
+  if (!named?.q) return;
+  const filters = { ...named, unit, ...quantity };
+  marketplaceQuery(filters, canViewPrices);
+  return filters;
 }
 
 function mentionedCrop(words) {
@@ -121,7 +154,7 @@ function checkedFilters(output, canViewPrices, text) {
   return Object.fromEntries(Object.keys(filters).map(key => [key, validated[key]]));
 }
 
-export async function interpretMarketSearch(text, canViewPrices) {
+export async function interpretMarketSearch(text, canViewPrices, onRetry = () => {}) {
   if (typeof text !== 'string' || !text.trim() || text.length > 100)
     throw new AppError(422, '১ থেকে ১০০ অক্ষরের মধ্যে খোঁজটি লিখুন।');
   const { apiKey, model } = env.gemini;
@@ -130,19 +163,11 @@ export async function interpretMarketSearch(text, canViewPrices) {
   const exact = catalogFilters(text);
   if (exact) return exact;
 
-  // Recognize a complete quantity + crop request locally, including Banglish.
-  const words = tokens(text.replace(/[?!।.]+$/u, ''));
-  const unit = Object.keys(unitWords).find(key => unitWords[key].test(words[1]));
-  if (unit && /^\d+(?:\.\d+)?$/u.test(words[0])) {
-    const named = catalogFilters(words.slice(2).join(' '));
-    if (named?.q) {
-      const { minQuantity } = marketplaceQuery({ unit, minQuantity: words[0] }, canViewPrices);
-      return { ...named, unit, minQuantity };
-    }
-  }
+  const stock = catalogStockRequest(text, canViewPrices);
+  if (stock) return stock;
 
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
-  const cacheKey = JSON.stringify([model, today, canViewPrices, text.trim()]);
+  const cacheKey = JSON.stringify([model, today, canViewPrices, normalized(text)]);
   const cached = cache.get(cacheKey);
   if (cached && cached.expires > Date.now()) return cached.filters;
 
@@ -152,29 +177,45 @@ For each filter return {value,source}. source must quote the exact words from th
 Use the schema's Bengali crop or variety name for q. Use canonical Bangladesh district/upazila names (Bengali or English), omit district if unspecified.
 Use kg, ton (metric tonne) or piece only when the unit is stated. Amount fields must quote the actual amount and its qualifier. A request for 50 kg means minQuantity only; "at most" means maxQuantity only. Prices are taka per stated unit.
 Use decimal strings for numbers and YYYY-MM-DD for dates. Today in Bangladesh is ${today}. Distinguish harvest dates from availability.`;
-  let output;
+  let filters;
   try {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      signal: AbortSignal.timeout(15000),
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: instructions }] },
-        contents: [{ role: 'user', parts: [{ text: text.trim() }] }],
-        generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema, maxOutputTokens: 1024 },
-      }),
-    });
-    if (response.status === 429) throw new AppError(429, 'AI সার্চের ব্যবহারসীমা পূর্ণ হয়েছে। পরে আবার চেষ্টা করুন।');
-    if (!response.ok) throw new Error('Gemini request failed');
-    const candidate = (await response.json()).candidates?.[0];
-    if (candidate?.finishReason !== 'STOP') throw unclear();
-    output = JSON.parse(candidate.content.parts.filter(part => !part.thought).map(part => part.text).join(''));
+    const signal = AbortSignal.timeout(15000);
+    for (const attempt of [1, 2]) {
+      const retry = attempt === 2;
+      if (retry) onRetry();
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+        signal,
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: retry
+            ? instructions + '\nRe-read the original sentence. Check Banglish spellings, units and both ends of ranges. Return only filters supported by exact source quotes.'
+            : instructions }] },
+          contents: [{ role: 'user', parts: [{ text: text.trim() }] }],
+          generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema, maxOutputTokens: retry ? 2048 : 1024 },
+        }),
+      });
+      if (response.status === 429) throw new AppError(429, 'AI সার্চের ব্যবহারসীমা পূর্ণ হয়েছে। পরে আবার চেষ্টা করুন।');
+      if (!response.ok) throw new Error('Gemini request failed');
+      const candidate = (await response.json()).candidates?.[0];
+      if (candidate?.finishReason === 'MAX_TOKENS') {
+        if (retry) throw new AppError(503, 'AI সার্চের উত্তর অসম্পূর্ণ এসেছে। একটু পরে আবার চেষ্টা করুন।');
+        continue;
+      }
+      if (candidate?.finishReason !== 'STOP') throw unclear();
+      try {
+        const json = candidate.content?.parts?.filter(part => !part.thought).map(part => part.text).join('');
+        filters = checkedFilters(JSON.parse(json || ''), canViewPrices, text);
+        break;
+      } catch (error) {
+        if (retry || !(error instanceof SyntaxError || error.status === 422)) throw error;
+      }
+    }
   } catch (error) {
     if (error instanceof AppError) throw error;
     throw new AppError(503, 'এই মুহূর্তে AI সার্চ করা যাচ্ছে না। পরে আবার চেষ্টা করুন।');
   }
 
-  const filters = checkedFilters(output, canViewPrices, text);
   if (cache.size >= 200) cache.delete(cache.keys().next().value);
   cache.set(cacheKey, { filters, expires: Date.now() + 5 * 60_000 });
   return filters;

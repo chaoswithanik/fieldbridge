@@ -27,6 +27,7 @@ export default function Marketplace() {
   const [aiNotice, setAiNotice] = useState(null);
   const filterButton = useRef(null);
   const aiButton = useRef(null);
+  const emptyRetry = useRef(null);
   const timer = useRef(null);
   const composing = useRef(false);
   const applied = Object.fromEntries(marketFilterKeys.map(key => [key, params.get(key) || '']));
@@ -43,7 +44,15 @@ export default function Marketplace() {
       : (data?.access.canViewPrices ??
         (user?.role === 'admin' ||
           (user?.role === 'buyer' && user.buyerProfile?.status === 'approved')));
+  const viewer = JSON.stringify([user?.id, fullAccess]);
+  useEffect(() => {
+    const ticket = emptyRetry.current;
+    if (!ticket || ticket.query !== query || loading) return;
+    emptyRetry.current = null;
+    if (ticket.viewer === viewer && !error && data?.total === 0) reload();
+  }, [query, viewer, loading, error, data, reload]);
   function commit(values, sort = params.get('sort')) {
+    emptyRetry.current = null;
     clearTimeout(timer.current);
     const next = new URLSearchParams();
     for (const key of marketFilterKeys) {
@@ -56,8 +65,10 @@ export default function Marketplace() {
       setDraft({ query, nextQuery: next.toString(), values });
       setParams(next, { replace: true, preventScrollReset: true });
     }
+    return next.toString();
   }
   function update(patch, debounce = false) {
+    emptyRetry.current = null;
     clearTimeout(timer.current);
     const values = { ...form, ...patch };
     if (patch.unit === '') Object.assign(values, { minQuantity: '', maxQuantity: '', minPrice: '', maxPrice: '' });
@@ -67,11 +78,13 @@ export default function Marketplace() {
     else commit(values);
   }
   function clear() {
+    emptyRetry.current = null;
     clearTimeout(timer.current);
     setDraft(null);
     setParams({}, { replace: true, preventScrollReset: true });
   }
   function page(number) {
+    emptyRetry.current = null;
     const next = new URLSearchParams(params);
     next.set('page', String(number));
     setParams(next);
@@ -82,9 +95,8 @@ export default function Marketplace() {
     !(key === 'unit' && (applied.minQuantity || applied.maxQuantity)));
   const activeFilters = activeKeys.length;
   const resultText = data ? `${bangla(data.total)}টি বিজ্ঞাপন পাওয়া গেছে` : loading ? 'ফসল খোঁজা হচ্ছে…' : 'ফলাফল দেখা যাচ্ছে না';
-  const searchKey = JSON.stringify([query, user?.id, fullAccess]);
+  const searchKey = JSON.stringify([form, params.get('sort'), params.get('page'), user?.id, fullAccess]);
   const resultsCurrent = !loading && !error && marketFilterKeys.every(key => form[key].trim() === applied[key]);
-  const canInterpret = resultsCurrent && data?.total === 0 && Boolean(applied.q.trim());
   function pieceSearch() {
     const next = new URLSearchParams(params);
     next.set('unit', 'piece');
@@ -95,14 +107,22 @@ export default function Marketplace() {
   function aiMessage(message) {
     setAiNotice(message ? { key: searchKey, message } : null);
   }
-  function applyAiFilters(filters) {
+  function applyAiFilters(filters, retried) {
     // The AI button runs the sentence as a new search. Previous bounds may
     // be the reason the ordinary search returned no results in the first place.
     const values = { ...emptyMarketFilters, ...filters };
-    if (marketFilterKeys.every(key => values[key].trim() === applied[key]))
-      return aiMessage('এই ফিল্টার দিয়েই খোঁজা হয়েছে। এলাকা বা পরিমাণ বদলে দেখতে পারেন।');
+    const target = commit(values, null);
+    if (!retried) emptyRetry.current = { query: target, viewer };
+    if (target === query) {
+      setDraft(null);
+      if (loading) return;
+      emptyRetry.current = null;
+      if (!retried && !error && data?.total === 0) reload();
+      else if (marketFilterKeys.every(key => form[key].trim() === applied[key]))
+        aiMessage('এই ফিল্টার দিয়েই খোঁজা হয়েছে।');
+      return;
+    }
     setAiNotice(null);
-    commit(values, null);
   }
   function chipLabel(key) {
     const value = applied[key];
@@ -137,7 +157,7 @@ export default function Marketplace() {
               onCompositionStart={() => { composing.current = true; clearTimeout(timer.current); }}
               onCompositionEnd={e => { composing.current = false; update({ q: e.currentTarget.value }, true); }}
               onChange={e => update({ q: e.target.value }, true)} />
-            {canInterpret && <MarketAiSearch key={searchKey} buttonRef={aiButton} text={applied.q} onFilters={applyAiFilters} onMessage={aiMessage} />}
+            <MarketAiSearch buttonRef={aiButton} text={form.q.trim()} searchKey={searchKey} onFilters={applyAiFilters} onMessage={aiMessage} />
           </div>
           <button type="button" className="button market-filter-trigger" ref={filterButton} popoverTarget="market-filter-panel">
             <SlidersHorizontal size={16} /> ফিল্টার
@@ -155,6 +175,7 @@ export default function Marketplace() {
         )}
       </div>
       <MarketAccessNotice compact access={{ canViewPrices: fullAccess }} />
+      {aiNotice?.key === searchKey && <p role="status">{aiNotice.message}</p>}
       <div className="market-results-toolbar">
         <p role="status">{resultText}{loading && data && <span className="sr-only">। হালনাগাদ হচ্ছে…</span>}</p>
         <div className="market-chips market-toolbar-chips">{filterChips}</div>
@@ -244,8 +265,7 @@ export default function Marketplace() {
             {activeFilters ? 'এই খোঁজে কোনো ফসল পাওয়া যায়নি' : 'বাজারে এখন কোনো ফসলের বিজ্ঞাপন নেই'}
           </h2>
           <p role="status">
-            {canInterpret && aiNotice?.key === searchKey ? aiNotice.message
-              : applied.q ? 'অন্য নামে খুঁজে দেখুন। AI বোতাম দেখা গেলে Enter চেপেও খুঁজতে পারেন।'
+            {applied.q ? 'অন্য নামে খুঁজে দেখুন অথবা AI দিয়ে খুঁজতে Enter চাপুন।'
               : activeFilters ? 'অন্য নাম বা অবস্থান দিয়ে খুঁজুন, অথবা ফিল্টার মুছে আবার দেখুন।'
               : 'কৃষকের নতুন বিজ্ঞাপন প্রকাশ হলে এখানে দেখা যাবে।'}
           </p>

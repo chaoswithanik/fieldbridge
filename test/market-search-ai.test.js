@@ -28,7 +28,7 @@ test('normalizes a Banglish request and caches the validated filters', async t =
   const text = 'boguray ontoto 50 keji alu';
   const expected = { q: 'আলু', district: 'বগুড়া', unit: 'kg', minQuantity: '50' };
   assert.deepEqual(await interpretMarketSearch(text, false), expected);
-  assert.deepEqual(await interpretMarketSearch(text, false), expected);
+  assert.deepEqual(await interpretMarketSearch('BOGURAY  ontoto ৫০ keji alu', false), expected);
   assert.equal(fetch.mock.callCount(), 1);
   const [url, options] = fetch.mock.calls[0].arguments;
   assert.ok(url.startsWith('https://generativelanguage.googleapis.com/'));
@@ -42,6 +42,22 @@ test('recognizes vutta and explicit stock requests without a model guess', async
   for (const [phrase, crop] of [['10 kg vutta lagbe', 'ভুট্টা'], ['১০ কেজি শসা লাগবে', 'শসা']]) {
     assert.deepEqual(await interpretMarketSearch(phrase, false), { q: crop, unit: 'kg', minQuantity: '10' });
   }
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('understands the reported quantity range every time, with both endpoints inclusive', async t => {
+  const fetch = stubGemini(t, {});
+  for (const text of [
+    'amar 30 - 50 kg alu dorkar', 'amar 30 - 50 kg alu dorkar',
+    'আমার ৩০–৫০ কেজি আলু দরকার', 'alu 30kg to 50kg chai',
+    'আমার আলু ৩০ থেকে ৫০ কেজি লাগবে',
+  ]) {
+    assert.deepEqual(await interpretMarketSearch(text, false), { q: 'আলু', unit: 'kg', minQuantity: '30', maxQuantity: '50' });
+  }
+  assert.deepEqual(await interpretMarketSearch('rongpur e 0.025-0.05 ton vutta lagbe', false), {
+    q: 'ভুট্টা', district: 'রংপুর', unit: 'ton', minQuantity: '0.025', maxQuantity: '0.05',
+  });
+  await assert.rejects(interpretMarketSearch('amar 50-30 kg alu dorkar', false), { status: 422 });
   assert.equal(fetch.mock.callCount(), 0);
 });
 
@@ -106,4 +122,37 @@ test('handles provider quota and network errors', async t => {
   await assert.rejects(interpretMarketSearch('কোটার পরীক্ষা', false), { status: 429 });
   stub.mock.mockImplementation(async () => { throw new Error('network error'); });
   await assert.rejects(interpretMarketSearch('সেবার পরীক্ষা', false), { status: 503 });
+});
+
+test('rechecks an unclear interpretation once using the original search and the same validation', async t => {
+  const text = '50 kg alu pawa jay ki';
+  const fetch = stubGemini(t, {
+    q: { value: 'আলু', source: 'alu' }, minQuantity: { value: '50', source: '50 kg' },
+    unit: { value: 'kg', source: 'kg' }, maxQuantity: { value: '100', source: '100 kg' },
+  });
+  fetch.mock.mockImplementationOnce(() => Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{}' }] } }] }));
+  const retry = t.mock.fn();
+  assert.deepEqual(await interpretMarketSearch(text, false, retry), { q: 'আলু', minQuantity: '50', unit: 'kg' });
+  assert.equal(retry.mock.callCount(), 1);
+  assert.equal(fetch.mock.callCount(), 2);
+  assert.equal(JSON.parse(fetch.mock.calls[1].arguments[1].body).contents[0].parts[0].text, text);
+});
+
+test('a failed interpretation and a truncated retry share one retry budget', async t => {
+  const fetch = stubGemini(t, {});
+  fetch.mock.mockImplementationOnce(() => Response.json({ candidates: [{ finishReason: 'MAX_TOKENS' }] }), 1);
+  await assert.rejects(interpretMarketSearch('অস্পষ্ট বাক্যের পরীক্ষা', false), { status: 503 });
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
+test('retries truncated output once and reports repeated truncation as a service error', async t => {
+  const truncated = () => Response.json({ candidates: [{ finishReason: 'MAX_TOKENS' }] });
+  const fetch = stubGemini(t, { q: { value: 'আলু', source: 'alu' } });
+  fetch.mock.mockImplementationOnce(truncated);
+  assert.deepEqual(await interpretMarketSearch('alu ki paoa jabe', false), { q: 'আলু' });
+  assert.deepEqual(fetch.mock.calls.map(call =>
+    JSON.parse(call.arguments[1].body).generationConfig.maxOutputTokens), [1024, 2048]);
+  fetch.mock.mockImplementation(truncated);
+  await assert.rejects(interpretMarketSearch('vutta ki paoa jabe', false), { status: 503 });
+  assert.equal(fetch.mock.callCount(), 4);
 });
