@@ -7,6 +7,7 @@ import { AppError } from '../lib/errors.js';
 import { photoFilenamePattern } from '../lib/listing-validation.js';
 import { listingPhotoDirectory } from '../services/listing-photos.js';
 import { editFarmerProfile } from '../services/farmers.js';
+import { listFarmerWork, farmerOrderBrief } from '../services/farmer-order-work.js';
 import { farmerMarketReport } from '../services/farmer-insights.js';
 import { summarizeFarmerReport } from '../services/farmer-insight-summary.js';
 import {
@@ -89,7 +90,13 @@ farmerRouter.get('/listings/:id', async (req, res) => {
 const insightLimit = rateLimit({
   windowMs: 15 * 60_000, limit: 30, keyGenerator: req => req.user.id,
   standardHeaders: 'draft-8', legacyHeaders: false,
-  message: { success: false, message: 'অল্প সময়ে অনেকবার বাজার বিশ্লেষণ দেখা হয়েছে। কিছুক্ষণ পরে চেষ্টা করুন।' },
+  message: { success: false, message: 'অল্প সময়ে অনেকবার সারাংশ দেখা হয়েছে। কিছুক্ষণ পরে চেষ্টা করুন।' },
+});
+farmerRouter.get('/orders', async (req, res) => {
+  res.json(await listFarmerWork(req.user.id, req.query));
+});
+farmerRouter.post('/orders/brief', insightLimit, async (req, res) => {
+  res.json(await farmerOrderBrief(req.user.id));
 });
 farmerRouter.post('/listings/:id/market-insights', insightLimit, async (req, res) => {
   const report = await farmerMarketReport(req.user.id, req.params.id);

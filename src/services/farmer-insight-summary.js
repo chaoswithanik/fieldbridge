@@ -18,28 +18,34 @@ export async function summarizeFarmerReport(report) {
   if (report.sales === 'none') facts.push('গত সাত দিনে এই জেলায় এই ফসলের কোনো অর্ডার সম্পন্ন হয়নি।');
   if (report.price !== 'insufficient' && report.price) facts.push('সাম্প্রতিক লেনদেনের ভিত্তিতে আপনার চাওয়া দামের অবস্থান দেখা যাচ্ছে।');
   if (!facts.length) facts.push('জেলার বাজার বুঝতে আরও কয়েকজন ক্রেতা ও কৃষকের তথ্য প্রয়োজন।');
-  const fallback = { sentences: facts.slice(0, 2), curatedByAi: false };
-  if (facts.length <= 2 || !env.gemini.apiKey) return fallback;
+  if (facts.length <= 2) return { sentences: facts, curatedByAi: false };
+  const indices = await chooseObservationIndices(facts, 2,
+    'কৃষকের বাজার বোঝার জন্য সবচেয়ে প্রাসঙ্গিক দুটি ভিন্ন বাক্য বেছে নিন।');
+  return { sentences: indices ? indices.map(i => facts[i]) : facts.slice(0, 2), curatedByAi: Boolean(indices) };
+}
+
+export async function chooseObservationIndices(facts, count, instruction) {
+  if (!env.gemini.apiKey) return null;
   try {
     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.gemini.model)}:generateContent`, {
       method: 'POST', signal: AbortSignal.timeout(6000),
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.gemini.apiKey },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: 'কৃষকের বাজার বোঝার জন্য সবচেয়ে প্রাসঙ্গিক দুটি ভিন্ন বাক্য বেছে নিন। শুধু তাদের শূন্য থেকে শুরু হওয়া ক্রমিক নম্বর দিন।' }] },
+        systemInstruction: { parts: [{ text: instruction + ' শুধু শূন্য থেকে শুরু হওয়া ক্রমিক নম্বর দিন।' }] },
         contents: [{ role: 'user', parts: [{ text: JSON.stringify(facts) }] }],
         generationConfig: { responseMimeType: 'application/json', responseJsonSchema: {
-          type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 2,
+          type: 'array', items: { type: 'integer' }, minItems: count, maxItems: count,
         }, maxOutputTokens: 512 },
       }),
     });
-    if (!response.ok) return fallback;
+    if (!response.ok) return null;
     const candidate = (await response.json()).candidates?.[0];
-    if (candidate?.finishReason !== 'STOP') return fallback;
+    if (candidate?.finishReason !== 'STOP') return null;
     const indices = JSON.parse(candidate.content.parts.filter(p => !p.thought).map(p => p.text).join(''));
-    if (!Array.isArray(indices) || indices.length !== 2 || new Set(indices).size !== 2 ||
-        !indices.every(i => Number.isInteger(i) && i >= 0 && i < facts.length)) return fallback;
-    return { sentences: indices.map(i => facts[i]), curatedByAi: true };
+    if (!Array.isArray(indices) || indices.length !== count || new Set(indices).size !== count ||
+        !indices.every(i => Number.isInteger(i) && i >= 0 && i < facts.length)) return null;
+    return indices;
   } catch {
-    return fallback;
+    return null;
   }
 }

@@ -1,3 +1,4 @@
+import { apiRequest } from './api.js';
 import { bangla } from './registration.js';
 export const responseLabels = {
   pending: 'উত্তরের অপেক্ষায়',
@@ -25,3 +26,15 @@ export const orderDate = (value) =>
   }).format(new Date(value));
 export const notificationsChanged = () =>
   window.dispatchEvent(new Event('fieldbridge:notifications'));
+
+export function submitOrderAction(id, action) {
+  const endpoint = action.progress ? 'progress' : 'respond';
+  const change = action.progress ? { progress: action.progress } : { decision: action.decision };
+  const path = action.receipt
+    ? `orders/${id}/portions/${action.portion.id}/receipt`
+    : `orders/portions/${action.portion.id}/${endpoint}`;
+  return apiRequest(path, {
+    method: 'POST',
+    body: JSON.stringify({ ...(action.receipt ? {} : change), version: action.portion.version }),
+  });
+}

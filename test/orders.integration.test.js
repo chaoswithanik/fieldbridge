@@ -157,6 +157,44 @@ if (process.env.AUTH_INTEGRATION !== '1') {
     });
   }
 
+  test('farmer work list and brief are scoped to the farmer and distinguish both sides of delivery', async () => {
+    const order = await place(await setup(['300.000', '300.000']));
+    const list = (filter = 'all', actor = 'farmer1') => request('farmer/orders?filter=' + filter, { actor });
+    const brief = actor => request('farmer/orders/brief', { actor, method: 'POST' });
+    assert.equal((await list('all', 'buyer')).status, 403);
+    assert.equal((await brief('buyer')).status, 403);
+    assert.equal((await list('invalid')).status, 422);
+    assert.equal((await list('action', 'farmer3')).data.orders.length, 0);
+    assert.deepEqual((await brief('farmer3')).data.entries, []);
+    const pending = (await list('action')).data;
+    assert.deepEqual(pending.counts, { all: 1, action: 1, waiting: 0, closed: 0 });
+    assert.equal(pending.orders[0].stage, 'pending');
+    assert.equal(pending.orders[0].portion.quantity, '300.000');
+    assert.doesNotMatch(JSON.stringify(pending), /phone|address|snapshot|buyerId/i);
+    const summary = (await brief('farmer1')).data;
+    assert.equal(summary.entries[0].orderId, order.id);
+    assert.equal(summary.entries[0].stage, 'pending');
+    let part = (await respond(order, 'farmer1')).data.order.portions[0];
+    for (const stage of ['preparing', 'ready_for_collection', 'collected', 'delivered']) {
+      const result = await request('orders/portions/' + part.id + '/progress', {
+        actor: 'farmer1', method: 'POST', body: { version: part.version, progress: stage },
+      });
+      part = result.data.order.portions[0];
+    }
+    assert.equal((await list('waiting')).data.orders[0].stage, 'waiting');
+    assert.equal((await list('action', 'farmer2')).data.orders[0].stage, 'pending');
+    const received = await request('orders/' + order.id + '/portions/' + part.id + '/receipt', {
+      method: 'POST', body: { version: part.version },
+    });
+    assert.equal(received.status, 200);
+    const ready = (await list('action')).data.orders[0];
+    assert.equal(ready.stage, 'received');
+    assert.equal((await request('orders/portions/' + part.id + '/progress', {
+      actor: 'farmer1', method: 'POST', body: { version: ready.portion.version, progress: 'completed' },
+    })).status, 200);
+    assert.equal((await list('closed')).data.orders[0].stage, 'completed');
+  });
+
   test('only the assigned farmer advances an accepted portion, one stage at a time', async () => {
     const set = await setup(['300.000', '300.000']);
     const order = await place(set);

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ClipboardList, LoaderCircle, RefreshCw } from 'lucide-react';
+import FarmerOrders from './FarmerOrders.jsx';
 import OrderAccess from '../components/OrderAccess.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useApiResource } from '../lib/resource.js';
@@ -136,9 +137,10 @@ function OrdersContent() {
   );
 }
 export default function Orders() {
+  const { user } = useAuth();
   return (
     <OrderAccess>
-      <OrdersContent />
+      {user?.role === 'farmer' ? <FarmerOrders key={user.id} /> : <OrdersContent />}
     </OrderAccess>
   );
 }
