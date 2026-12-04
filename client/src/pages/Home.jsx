@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Check, MapPin, ShoppingBasket, Sprout } from 'lucide-react';
+import { ArrowRight, Check, ShoppingBasket } from 'lucide-react';
 import tomato from '../assets/home-tomato.webp';
 import { useMarketResource } from '../lib/marketplace.js';
-import { mediaUrl } from '../lib/api.js';
-import { formatAmount, unitLabels } from '../lib/listings.js';
+import MarketCarousel from '../components/MarketCarousel.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import '../home.css';
 
@@ -57,21 +56,7 @@ function MarketPreview() {
         <div className="home-market-status"><p role="status">এই মুহূর্তে বাজারের ফসল দেখানো যাচ্ছে না।</p>
           <button className="text-link" onClick={reload}>আবার চেষ্টা করুন</button></div>
       ) : !data.listings.length ? <p>এখন বাজারে কোনো ফসলের বিজ্ঞাপন নেই।</p> : (
-        <div className="home-crops">{data.listings.slice(0, 4).map(listing => (
-          <Link className="home-crop" key={listing.id} to={`/marketplace/${listing.id}`} state={{ from: '/' }}>
-            <div className="home-crop-photo">
-              <Sprout size={30} aria-hidden="true" />
-              {listing.photos[0] && <img src={mediaUrl(listing.photos[0].url)} alt="" loading="lazy"
-                onError={e => { e.currentTarget.hidden = true; }} />}
-            </div>
-            <div className="home-crop-details">
-              <span><MapPin size={14} aria-hidden="true" /> {listing.upazila}, {listing.district}</span>
-              <h3>{listing.cropName}</h3>
-              <p>মজুত · {formatAmount(listing.quantity)} {unitLabels[listing.unit]}</p>
-              {listing.pricePerUnit != null && <p>প্রতি {unitLabels[listing.unit]} ৳{formatAmount(listing.pricePerUnit)}</p>}
-            </div>
-          </Link>
-        ))}</div>
+        <MarketCarousel listings={data.listings.slice(0, 12)} />
       )}
     </section>
   );
