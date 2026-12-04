@@ -23,6 +23,10 @@ export const env = {
   host: process.env.HOST || '127.0.0.1',
   port: port(process.env.PORT, 5001, 'PORT'),
   clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5174',
+  gemini: {
+    apiKey: process.env.GEMINI_API_KEY?.trim(),
+    model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+  },
   orders: { quoteSecret: process.env.ORDER_QUOTE_SECRET || randomBytes(32).toString('hex') },
   auth: {
     otpMode:

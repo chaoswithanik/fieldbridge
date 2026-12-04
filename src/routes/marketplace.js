@@ -1,4 +1,7 @@
 import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
+import { env } from '../config/env.js';
+import { interpretMarketSearch } from '../services/market-search-ai.js';
 import cookieParser from 'cookie-parser';
 import { sequelize } from '../config/database.js';
 import { AppError } from '../lib/errors.js';
@@ -21,6 +24,18 @@ marketplaceRouter.use((_req, res, next) => {
   res.vary('Cookie');
   if (!sequelize) throw new AppError(503, 'ফসলের বাজার এখন প্রস্তুত নয়। কিছুক্ষণ পরে চেষ্টা করুন।');
   next();
+});
+
+const aiSearchLimit = rateLimit({
+  windowMs: 15 * 60_000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false,
+  message: { success: false, message: 'অল্প সময়ে অনেকবার AI সার্চ হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।' },
+});
+
+marketplaceRouter.post('/interpret-search', aiSearchLimit, async (req, res) => {
+  if (req.get('origin') !== env.clientOrigin) throw new AppError(403, 'অনুমোদিত ওয়েবসাইট থেকে আবার চেষ্টা করুন।');
+  const user = await currentUser(req.cookies[SESSION_COOKIE]);
+  const filters = await interpretMarketSearch(req.body?.text, marketAccess(user).canViewPrices);
+  res.json({ success: true, filters });
 });
 
 marketplaceRouter.get('/categories', async (_req, res) => {

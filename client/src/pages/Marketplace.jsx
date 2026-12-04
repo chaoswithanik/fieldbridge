@@ -1,4 +1,5 @@
 import { CompactSelect, FloatingPanel, SuggestInput } from '../components/CompactPickers.jsx';
+import MarketAiSearch from '../components/MarketAiSearch.jsx';
 import MarketFilters, { rangeErrors } from '../components/MarketFilters.jsx';
 import { cropSuggestions } from '../components/CropPicker.jsx';
 import { useEffect, useRef, useState } from 'react';
@@ -23,6 +24,7 @@ export default function Marketplace() {
   const [params, setParams] = useSearchParams();
   const query = params.toString();
   const [draft, setDraft] = useState(null);
+  const [aiNotice, setAiNotice] = useState(null);
   const filterButton = useRef(null);
   const timer = useRef(null);
   const composing = useRef(false);
@@ -78,6 +80,25 @@ export default function Marketplace() {
   const activeKeys = marketFilterKeys.filter(key => applied[key]);
   const activeFilters = activeKeys.length;
   const resultText = data ? `${bangla(data.total)}টি বিজ্ঞাপন পাওয়া গেছে` : loading ? 'ফসল খোঁজা হচ্ছে…' : 'ফলাফল দেখা যাচ্ছে না';
+  const searchKey = JSON.stringify([query, user?.id, fullAccess]);
+  const canInterpret = !loading && !error && data?.total === 0 && Boolean(applied.q.trim()) &&
+    marketFilterKeys.every(key => form[key].trim() === applied[key]);
+  function aiMessage(message) {
+    setAiNotice(message ? { key: searchKey, message } : null);
+  }
+  function applyAiFilters(filters) {
+    const values = { ...form, q: '' };
+    if (filters.district && filters.district !== form.district) values.upazila = '';
+    if (filters.unit && filters.unit !== form.unit)
+      Object.assign(values, { minQuantity: '', maxQuantity: '', minPrice: '', maxPrice: '' });
+    Object.assign(values, filters);
+    const issue = Object.values(rangeErrors(values))[0];
+    if (issue) return aiMessage(issue + ' নির্বাচিত ফিল্টারগুলো দেখুন।');
+    if (marketFilterKeys.every(key => values[key].trim() === applied[key]))
+      return aiMessage('এই ফিল্টার দিয়েই খোঁজা হয়েছে। এলাকা বা পরিমাণ বদলে দেখতে পারেন।');
+    setAiNotice(null);
+    commit(values);
+  }
   function chipLabel(key) {
     const value = applied[key];
     if (key === 'category') return categories.find(c => c.id === value)?.name || 'ফসলের শ্রেণি';
@@ -106,6 +127,7 @@ export default function Marketplace() {
               onCompositionStart={() => { composing.current = true; clearTimeout(timer.current); }}
               onCompositionEnd={e => { composing.current = false; update({ q: e.currentTarget.value }, true); }}
               onChange={e => update({ q: e.target.value }, true)} />
+            {canInterpret && <MarketAiSearch key={searchKey} text={applied.q} onFilters={applyAiFilters} onMessage={aiMessage} />}
           </div>
           <button type="button" className="button market-filter-trigger" ref={filterButton} popoverTarget="market-filter-panel">
             <SlidersHorizontal size={16} /> ফিল্টার
@@ -210,9 +232,10 @@ export default function Marketplace() {
           <h2>
             {activeFilters ? 'এই খোঁজে কোনো ফসল পাওয়া যায়নি' : 'বাজারে এখন কোনো ফসলের বিজ্ঞাপন নেই'}
           </h2>
-          <p>
-            {activeFilters
-              ? 'অন্য নাম বা অবস্থান দিয়ে খুঁজুন, অথবা ফিল্টার মুছে আবার দেখুন।'
+          <p role="status">
+            {canInterpret && aiNotice?.key === searchKey ? aiNotice.message
+              : canInterpret ? 'চাইলে সার্চ বারের AI বোতামে চাপুন। Gemini আপনার লেখা থেকে ফিল্টার বেছে নেবে।'
+              : activeFilters ? 'অন্য নাম বা অবস্থান দিয়ে খুঁজুন, অথবা ফিল্টার মুছে আবার দেখুন।'
               : 'কৃষকের নতুন বিজ্ঞাপন প্রকাশ হলে এখানে দেখা যাবে।'}
           </p>
           {data?.page > 1 ? (
