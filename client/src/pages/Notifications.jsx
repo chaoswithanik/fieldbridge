@@ -18,7 +18,7 @@ function NotificationsContent() {
   useEffect(() => {
     if (error?.status === 401) refresh();
   }, [error, refresh]);
-  async function mark(id, open = false) {
+  async function mark(id, destination) {
     setBusy(true);
     setMessage('');
     try {
@@ -27,7 +27,7 @@ function NotificationsContent() {
         body: '{}',
       });
       notificationsChanged();
-      if (open) navigate(`/orders/${open}`);
+      if (destination) navigate(destination);
       else reload();
     } catch (failure) {
       setMessage(failure.message);
@@ -40,7 +40,7 @@ function NotificationsContent() {
       <div className="market-heading">
         <div>
           <span className="eyebrow">
-            <Bell size={17} aria-hidden="true" /> অর্ডারের সর্বশেষ খবর
+            <Bell size={17} aria-hidden="true" /> সর্বশেষ খবর
           </span>
           <h1>নোটিফিকেশন</h1>
         </div>
@@ -94,9 +94,11 @@ function NotificationsContent() {
                     <button
                       className="button button-secondary"
                       disabled={busy}
-                      onClick={() => mark(notice.id, notice.orderId)}
+                      onClick={() => mark(notice.id, notice.requirementId
+                        ? `/requirements/${notice.requirementId}/combinations`
+                        : `/orders/${notice.orderId}`)}
                     >
-                      অর্ডার দেখুন
+                      {notice.requirementId ? 'মিলে যাওয়া ফসল দেখুন' : 'অর্ডার দেখুন'}
                     </button>
                     {!notice.readAt && (
                       <button className="text-link" disabled={busy} onClick={() => mark(notice.id)}>

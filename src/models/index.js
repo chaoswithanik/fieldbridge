@@ -229,12 +229,21 @@ export function defineModels(connection, prefix = '') {
     },
     { ...common, tableName: `${prefix}order_items` },
   );
+  const RequirementMatchJob = connection.define('RequirementMatchJob', {
+    id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 },
+    requirementId: { type: DataTypes.UUID, allowNull: false },
+    listingId: { type: DataTypes.UUID, allowNull: false },
+    availableAt: { type: DataTypes.DATE, allowNull: false },
+  }, { underscored: true, timestamps: false, tableName: `${prefix}requirement_match_jobs` });
+
   const Notification = connection.define(
     'Notification',
     {
       id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 },
       recipientId: { type: DataTypes.UUID, allowNull: false },
-      orderId: { type: DataTypes.UUID, allowNull: false },
+      orderId: { type: DataTypes.UUID, allowNull: true },
+      requirementId: { type: DataTypes.UUID, allowNull: true },
+      matchKey: { type: DataTypes.STRING(64), allowNull: true, unique: true },
       title: { type: DataTypes.STRING(160), allowNull: false },
       message: { type: DataTypes.STRING(1000), allowNull: false },
       readAt: { type: DataTypes.DATE, allowNull: true },
@@ -314,6 +323,7 @@ export function defineModels(connection, prefix = '') {
     OrderPortion,
     OrderItem,
     Notification,
+    RequirementMatchJob,
     OrderReplacement,
   };
 }

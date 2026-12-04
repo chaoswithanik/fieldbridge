@@ -1,3 +1,4 @@
+import { queueListingMatches } from './requirement-alerts.js';
 import { matchingCropWhere } from '../lib/crop-identity.js';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { Op, Transaction } from 'sequelize';
@@ -480,6 +481,7 @@ async function releaseReservation(portionId, transaction, returnToStock) {
       },
       { transaction },
     );
+    if (returnToStock) await queueListingMatches(row, transaction);
   }
 }
 

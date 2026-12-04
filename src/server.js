@@ -1,9 +1,12 @@
+import { startMatchWorker } from './services/requirement-alerts.js';
 import { app } from './app.js';
 import { env } from './config/env.js';
 import { sequelize, isDatabaseConfigured } from './config/database.js';
 
+let stopMatchWorker;
 const server = app.listen(env.port, env.host, (error) => {
   if (error) return;
+  if (isDatabaseConfigured) stopMatchWorker = startMatchWorker();
   console.log(`ফিল্ডব্রিজ সার্ভার: http://${env.host}:${env.port}`);
   if (!isDatabaseConfigured) {
     console.log('ডেটাবেস এখনো কনফিগার করা হয়নি। .env যোগ করে npm run db:check চালান।');
@@ -23,6 +26,7 @@ function shutdown() {
   timeout.unref();
   server.close(async () => {
     try {
+      await stopMatchWorker?.();
       await sequelize?.close();
     } finally {
       clearTimeout(timeout);

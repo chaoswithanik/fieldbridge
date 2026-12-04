@@ -32,6 +32,7 @@ try {
       if (code) process.exitCode = 1;
     } finally {
       for (const table of [
+        'requirement_match_jobs',
         'notifications',
         'order_items',
         'order_portions',

@@ -21,6 +21,7 @@ export async function listNotifications(userId, query) {
       title: row.title,
       message: row.message,
       orderId: row.orderId,
+      ...(row.requirementId ? { requirementId: row.requirementId } : {}),
       readAt: row.readAt,
       createdAt: row.createdAt,
     })),

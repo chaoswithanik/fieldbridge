@@ -1,3 +1,4 @@
+import { queueListingMatches } from './requirement-alerts.js';
 import { Op, fn, col } from 'sequelize';
 import { models } from '../models/index.js';
 import { sequelize } from '../config/database.js';
@@ -82,7 +83,12 @@ export async function changeAccess(id, input) {
   await sequelize.transaction(async (transaction) => {
     const user = await models.User.findOne({ where: { id, role: ['buyer', 'farmer'] }, transaction, lock: transaction.LOCK.UPDATE });
     if (!user) throw missing();
+    const reopened = user.role === 'farmer' && user.blocked && !input.blocked;
     await user.update({ blocked: input.blocked }, { transaction });
+    if (reopened) {
+      const listings = await models.CropListing.findAll({ where: { farmerId: id, status: 'active', hiddenByAdmin: false }, transaction });
+      for (const listing of listings) await queueListingMatches(listing, transaction);
+    }
     if (input.blocked) await models.AuthSession.destroy({ where: { userId: id }, transaction });
   });
 }
@@ -95,7 +101,9 @@ export async function moderateListing(id, input) {
     const row = await models.CropListing.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
     if (!row) throw missing();
     if (row.version !== input.version) throw stale();
+    const republished = row.hiddenByAdmin && !input.hidden;
     await row.update({ hiddenByAdmin: input.hidden, version: row.version + 1 }, { transaction });
+    if (republished) await queueListingMatches(row, transaction);
   });
 }
 

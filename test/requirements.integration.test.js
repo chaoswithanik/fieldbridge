@@ -517,4 +517,52 @@ if (process.env.AUTH_INTEGRATION !== '1') {
     assert.equal(demand.cropId, 'potato');
     assert.equal(demand.varietyId, null);
   });
+  test('new stock alerts approved buyers to individual and combined matches only once', async () => {
+    const { changeListingStatus } = await import('../src/services/listings.js');
+    const { processNextMatchJob } = await import('../src/services/requirement-alerts.js');
+    const { listNotifications, readNotification } = await import('../src/services/notifications.js');
+    const crop = { cropName: 'গাজর', cropId: 'carrot', varietyId: null };
+    const demand = await createRequirement(actors.other.id, { ...input, ...crop, quantity: '100' });
+    const inactive = await models.PurchaseRequirement.create({
+      ...input, ...crop, quantity: '100', buyerId: actors.buyer.id, status: 'inactive',
+    });
+    const pending = await models.PurchaseRequirement.create({
+      ...input, ...crop, quantity: '100', buyerId: actors.pending.id,
+    });
+    const secondFarmer = await models.User.create({
+      role: 'farmer', fullName: 'কৃষক', phone: '01900000991', passwordHash: 'unused', phoneVerifiedAt: new Date(),
+    });
+    await models.FarmerProfile.create({
+      userId: secondFarmer.id, nid: '1234567891', district: 'বগুড়া', upazila: 'শিবগঞ্জ',
+      village: 'মহাস্থান', farmAddress: 'পরীক্ষার খামারের ঠিকানা',
+    });
+    const publish = async (quantity, farmerId) => {
+      const listing = await models.CropListing.create({ ...matchTemplate, ...crop, quantity, farmerId, status: 'inactive' });
+      await changeListingStatus(farmerId, listing.id, { status: 'active', version: listing.version });
+      while (await processNextMatchJob()) { /* drain committed stock events */ }
+      return listing;
+    };
+    const notices = async () => (await listNotifications(actors.other.id, {})).notifications.filter(n => n.requirementId === demand.id);
+    await publish('40', actors.farmer.id);
+    assert.equal((await notices()).length, 0);
+    const second = await publish('60', secondFarmer.id);
+    const [combined] = await notices();
+    assert.ok(combined);
+    assert.equal(combined.orderId, null);
+    await readNotification(actors.other.id, combined.id);
+    for (const status of ['inactive', 'active']) {
+      await second.reload();
+      await changeListingStatus(secondFarmer.id, second.id, { status, version: second.version });
+    }
+    while (await processNextMatchJob()) { /* drain */ }
+    assert.equal((await notices()).length, 1);
+    assert.ok((await notices())[0].readAt);
+    await publish('110', actors.farmer.id);
+    assert.ok((await notices()).some(n => !n.readAt && n.message.includes('একটি বিজ্ঞাপনেই')));
+    for (const excluded of [inactive, pending])
+      assert.equal(await models.Notification.count({ where: { requirementId: excluded.id } }), 0);
+    await models.PurchaseRequirement.destroy({ where: { id: demand.id } });
+    assert.equal((await notices()).length, 0);
+  });
+
 }

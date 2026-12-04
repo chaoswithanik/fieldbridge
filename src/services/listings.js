@@ -1,3 +1,4 @@
+import { queueListingMatches } from './requirement-alerts.js';
 import { sequelize } from '../config/database.js';
 import { models } from '../models/index.js';
 import { AppError } from '../lib/errors.js';
@@ -136,9 +137,11 @@ export async function createListing(farmerId, input, files = []) {
   checkPhotoCount(files.length);
   const filenames = await saveListingPhotos(files);
   try {
-    return ownListing(
-      await models.CropListing.create({ ...values, farmerId, photoFilenames: filenames }),
-    );
+    return await sequelize.transaction(async (transaction) => {
+      const row = await models.CropListing.create({ ...values, farmerId, photoFilenames: filenames }, { transaction });
+      await queueListingMatches(row, transaction);
+      return ownListing(row);
+    });
   } catch (error) {
     await deleteListingPhotos(filenames);
     throw error;
@@ -179,10 +182,13 @@ export async function editListing(farmerId, id, input, files = []) {
           422,
           `সংরক্ষিত মজুতসহ মোট পরিমাণ সীমা ছাড়িয়েছে। উন্মুক্ত মজুত সর্বোচ্চ ${decimalString(999999999999n - held, 3)} দিন।`,
         );
+      const newSupply = scaledDecimal(values.quantity, 3) > scaledDecimal(row.quantity, 3) ||
+        ['cropId', 'varietyId', 'cropName', 'unit'].some(key => row[key] !== values[key]);
       await row.update(
         { ...values, photoFilenames: [...kept, ...added], version: row.version + 1 },
         { transaction },
       );
+      if (newSupply) await queueListingMatches(row, transaction);
       return ownListing(row);
     });
   } catch (error) {
@@ -210,6 +216,7 @@ export async function changeListingStatus(farmerId, id, input) {
       throw new AppError(422, 'চালু করার আগে সম্পাদনা করে মজুতের পরিমাণ শূন্যের বেশি দিন।', {
         quantity: 'বিজ্ঞাপন সম্পাদনা করে নতুন মজুতের পরিমাণ লিখুন।',
       });
+    const reactivated = row.status !== 'active' && input.status === 'active';
     await row.update(
       {
         status: input.status,
@@ -218,6 +225,7 @@ export async function changeListingStatus(farmerId, id, input) {
       },
       { transaction },
     );
+    if (reactivated) await queueListingMatches(row, transaction);
     return ownListing(row);
   });
 }
