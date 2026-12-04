@@ -843,4 +843,81 @@ if (process.env.AUTH_INTEGRATION !== '1') {
     assert.equal((await admin('users/' + actors.admin.id + '/access', 'PATCH', { blocked: true })).status, 404);
   });
 
+  test('farmer insights enforce ownership, suppress small groups and normalize district sales from snapshots', async () => {
+    const key = env.gemini.apiKey;
+    env.gemini.apiKey = '';
+    try {
+      cookies.farmer1 = `fieldbridge_session=${(await newSession(actors.farmer1.id)).token}`;
+      const farmers = ['farmer1', 'farmer2', 'farmer3'].map(name => actors[name].id);
+      const buyers = ['buyer', 'other', 'pending'].map(name => actors[name].id);
+      await models.BuyerProfile.update({ status: 'approved' }, { where: { userId: buyers[2] } });
+      const crop = { cropId: 'corn', cropName: 'ভুট্টা' };
+      const listing = await models.CropListing.create({ ...fixture, ...crop, farmerId: farmers[0], unit: 'ton',
+        quantity: '0.25', pricePerUnit: '30500' });
+      const url = 'farmer/listings/' + listing.id + '/market-insights';
+      const read = actor => request(url, { method: 'POST', actor });
+      assert.equal((await read(null)).status, 401);
+      assert.equal((await read('buyer')).status, 403);
+      assert.equal((await read('farmer2')).status, 404);
+      const { farmerMarketReport } = await import('../src/services/farmer-insights.js');
+      assert.equal((await farmerMarketReport(farmers[0], listing.id)).unit, 'kg');
+      const hidden = await read('farmer1');
+      assert.equal(hidden.status, 200, JSON.stringify(hidden.data));
+      assert.equal(hidden.data.report.stock, null);
+      assert.equal(hidden.data.report.priceBand, null);
+      assert.equal(hidden.headers.get('cache-control'), 'no-store');
+      const moreStock = await models.CropListing.bulkCreate([
+        { ...fixture, ...crop, farmerId: farmers[1], quantity: '200' },
+        { ...fixture, cropId: null, cropName: 'maize', farmerId: farmers[2], quantity: '50', district: 'Bogra' },
+        { ...fixture, ...crop, farmerId: farmers[2], hiddenByAdmin: true },
+        { ...fixture, ...crop, farmerId: farmers[2], unit: 'piece' },
+        { ...fixture, ...crop, farmerId: farmers[1], district: 'রংপুর' },
+      ]);
+      const demand = { ...crop, quantity: '10', unit: 'kg', deliveryAddress: 'PRIVATE_ADDRESS' };
+      await models.PurchaseRequirement.create({ ...demand, buyerId: buyers[0] });
+      assert.equal((await read('farmer1')).data.report.demand, null);
+      await models.PurchaseRequirement.bulkCreate([
+        { ...demand, buyerId: buyers[1] }, { ...demand, buyerId: buyers[2], unit: 'ton', quantity: '0.02' },
+        { ...demand, buyerId: buyers[2], status: 'fulfilled' }, { ...demand, buyerId: buyers[1], unit: 'piece' },
+      ]);
+      async function sale(i, ageDays, overrides = {}) {
+        const order = await models.Order.create({ buyerId: buyers[i % 3], requestId: randomUUID(), requestHash: 'hash',
+          mode: 'individual', snapshot: {}, completedAt: new Date(Date.now() - ageDays * 86400000),
+          totalQuantity: '10', totalCost: '237' });
+        const portion = await models.OrderPortion.create({ farmerId: farmers[i % 3], orderId: order.id,
+          progress: 'completed', status: 'accepted', snapshot: {}, quantity: '10', totalCost: '237' });
+        await models.OrderItem.create({ portionId: portion.id, quantity: i % 2 ? '0.01' : '10', subtotal: '237',
+          snapshot: { ...crop, unit: i % 2 ? 'ton' : 'kg', district: 'Bogra', farmerPhone: 'PRIVATE_PHONE', ...overrides } });
+      }
+      for (let i = 0; i < 4; i++) await sale(i, 1);
+      assert.equal((await farmerMarketReport(farmers[0], listing.id)).priceBand, null);
+      assert.equal((await read('farmer1')).data.report.priceBand, null);
+      await sale(4, 1, { cropId: null, cropName: 'maize' });
+      for (let i = 0; i < 3; i++) await sale(i, 10);
+      await sale(2, 1, { district: 'রংপুর' });
+      await sale(1, 1, { unit: 'piece' });
+      await sale(0, 20);
+      const response = await read('farmer1');
+      assert.equal(response.status, 200);
+      const { report, summary } = response.data;
+      assert.deepEqual(report.demand, { quantity: 40, records: 3, people: 3 });
+      assert.deepEqual(report.stock, { quantity: 500, records: 3, people: 3 });
+      assert.deepEqual(report.recent, { quantity: 50, orders: 5 });
+      assert.deepEqual(report.prior, { quantity: 30, orders: 3 });
+      assert.deepEqual(report.priceBand, { low: 20, high: 25 });
+      assert.equal(report.ownPrice, 30.5);
+      assert.equal(summary.curatedByAi, false);
+      assert.doesNotMatch(JSON.stringify(response.data), /PRIVATE|farmerId|buyerId|snapshot/);
+      // Multiple orders from one participant must not unlock a price or volume.
+      for (let i = 0; i < 5; i++) await sale(0, 1, { unit: 'piece' });
+      const pieces = await farmerMarketReport(farmers[2], moreStock[3].id);
+      assert.equal(pieces.unit, 'piece');
+      assert.equal(pieces.recent, null);
+      assert.equal(pieces.priceBand, null);
+      assert.equal(pieces.demand, null);
+    } finally {
+      env.gemini.apiKey = key;
+      await models.BuyerProfile.update({ status: 'pending' }, { where: { userId: actors.pending.id } });
+    }
+  });
 }

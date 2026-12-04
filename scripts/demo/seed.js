@@ -14,6 +14,8 @@ import { placeOrder, previewOrder, respondToOrder } from '../../src/services/ord
 import { confirmReplacement, previewReplacement } from '../../src/services/replacements.js';
 import { farmers, buyers, listings, demands, redPotatoLot, redPotatoDemand } from './fixtures.js';
 
+import { marketFarmers, marketBuyers, marketLots, marketDemands, fillMarketHistory } from './market.js';
+
 const adminId = 'fbde0000-0000-4000-8000-000000000001';
 const email = (key) => `${key}@fieldbridge.example`;
 const phone = (index) => `0170009${String(index).padStart(4, '0')}`;
@@ -34,25 +36,25 @@ async function demoPassword() {
   return password;
 }
 
-async function createAccounts(transaction, admin, password, files) {
+async function createAccounts(transaction, admin, password, files, farmExamples = farmers, buyerExamples = buyers) {
   const farms = new Map();
   const businesses = new Map();
   const submittedAt = new Date(Date.now() - 2 * 86400000);
-  for (const [i, farmer] of farmers.entries()) {
+  for (const [i, farmer] of farmExamples.entries()) {
     const user = await models.User.create({
-      role: 'farmer', fullName: farmer.name, email: email(farmer.key), phone: phone(11 + i),
+      id: farmer.id, role: 'farmer', fullName: farmer.name, email: email(farmer.key), phone: farmer.phone ?? phone(11 + i),
       passwordHash: await hashPassword(password), phoneVerifiedAt: submittedAt,
     }, { transaction });
     const profile = await models.FarmerProfile.create({
-      userId: user.id, nid: String(9900000011 + i), farmName: farmer.farm,
+      userId: user.id, nid: String(9900000000 + (farmer.slot ?? 11 + i)), farmName: farmer.farm,
       district: farmer.district, upazila: farmer.upazila, village: farmer.village,
       farmAddress: [farmer.farm, farmer.village, farmer.upazila, farmer.district].join(', '),
     }, { transaction });
     farms.set(farmer.key, profile);
   }
-  for (const [i, buyer] of buyers.entries()) {
+  for (const [i, buyer] of buyerExamples.entries()) {
     const user = await models.User.create({
-      role: 'buyer', fullName: buyer.name, phone: phone(21 + i), email: email(buyer.key),
+      id: buyer.id, role: 'buyer', fullName: buyer.name, phone: buyer.phone ?? phone(21 + i), email: email(buyer.key),
       passwordHash: await hashPassword(password),
     }, { transaction });
     const reviewed = buyer.status !== 'pending';
@@ -165,31 +167,44 @@ async function seed() {
   const files = { photos: [], documents: [] };
   try {
     return await sequelize.transaction(async (transaction) => {
-      // The fixed admin ID is committed in the same transaction as the entire demo.
+      let base = 'installed';
+      let admin = await models.User.findByPk(adminId, { transaction, lock: transaction.LOCK.UPDATE });
       const version = 'potato-variety';
-      if (await models.User.findByPk(adminId, { transaction, lock: transaction.LOCK.UPDATE })) {
-        if (await SeedVersion.findByPk(version, { transaction })) return 'installed';
+      if (!admin) {
+        const password = await demoPassword();
+        admin = await models.User.create({
+          id: adminId, role: 'admin', fullName: 'ডেমো প্রশাসক', email: email('admin'),
+          phone: phone(1), passwordHash: await hashPassword(password),
+        }, { transaction });
+        const { farms, businesses } = await createAccounts(transaction, admin, password, files);
+        const inventory = await createInventory(transaction, farms, files, [...listings, redPotatoLot]);
+        const requirements = await createDemands(transaction, businesses, [...demands, redPotatoDemand]);
+        await createOrders(transaction, inventory, requirements);
+        await SeedVersion.create({ name: version }, { transaction });
+        base = 'created';
+      } else if (!await SeedVersion.findByPk(version, { transaction })) {
         const farmer = await models.User.findOne({ where: { email: email(redPotatoLot.farmer) }, transaction });
         const buyer = await models.User.findOne({ where: { email: email(redPotatoDemand.buyer) }, transaction });
         const farm = farmer && await models.FarmerProfile.findByPk(farmer.id, { transaction });
         const business = buyer && await models.BuyerProfile.findByPk(buyer.id, { transaction });
-        if (!farm || !business) return 'missing-actors';
-        await createInventory(transaction, new Map([[redPotatoLot.farmer, farm]]), files, [redPotatoLot]);
-        await createDemands(transaction, new Map([[redPotatoDemand.buyer, business]]), [redPotatoDemand]);
-        await SeedVersion.create({ name: version }, { transaction });
-        return 'upgraded';
+        if (farm && business) {
+          await createInventory(transaction, new Map([[redPotatoLot.farmer, farm]]), files, [redPotatoLot]);
+          await createDemands(transaction, new Map([[redPotatoDemand.buyer, business]]), [redPotatoDemand]);
+          await SeedVersion.create({ name: version }, { transaction });
+          base = 'upgraded';
+        } else base = 'missing-actors';
       }
-      const password = await demoPassword();
-      const admin = await models.User.create({
-        id: adminId, role: 'admin', fullName: 'ডেমো প্রশাসক', email: email('admin'),
-        phone: phone(1), passwordHash: await hashPassword(password),
-      }, { transaction });
-      const { farms, businesses } = await createAccounts(transaction, admin, password, files);
-      const inventory = await createInventory(transaction, farms, files, [...listings, redPotatoLot]);
-      const requirements = await createDemands(transaction, businesses, [...demands, redPotatoDemand]);
-      await createOrders(transaction, inventory, requirements);
-      await SeedVersion.create({ name: version }, { transaction });
-      return 'created';
+      if (!process.argv.includes('--market')) return { base };
+      const marketVersion = 'six-district-market';
+      const installed = await SeedVersion.findByPk(marketVersion, { transaction });
+      if (!installed) {
+        const { farms, businesses } = await createAccounts(transaction, admin, await demoPassword(), files, marketFarmers, marketBuyers);
+        await createInventory(transaction, farms, files, marketLots);
+        await createDemands(transaction, businesses, marketDemands);
+        await SeedVersion.create({ name: marketVersion }, { transaction });
+      }
+      const sales = await fillMarketHistory(transaction, SeedVersion);
+      return { base, addedMarket: !installed, sales };
     });
   } catch (error) {
     await Promise.all([deleteListingPhotos(files.photos), deleteBuyerDocuments(files.documents)]);
@@ -204,7 +219,12 @@ try {
     upgraded: 'Added the red potato listing and demand to your existing demo.',
     installed: 'Demo already installed. Your demo activity has been preserved.',
     'missing-actors': 'Existing demo preserved. The red potato example needs the original farmer3 and buyer accounts.',
-  }[result]);
+  }[result.base]);
+  if (result.sales !== undefined) {
+    if (result.addedMarket) console.log('Added six districts of market data: 18 farmers, 6 buyers, 126 listings and 42 active demands.');
+    console.log('New completed demo orders:', result.sales);
+    console.log('Market analysis: market-farmer1@fieldbridge.example → /account/listings');
+  }
   console.log('Login emails (@fieldbridge.example): admin, farmer1–farmer5, buyer, wholesale, pending, rejected.');
   console.log('Shared local password: uploads/demo-login.txt');
   console.log('Start with buyer@fieldbridge.example at /requirements to explore crop matches.');

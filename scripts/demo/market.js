@@ -1,0 +1,105 @@
+// These synthetic accounts and historical sales are independent of the basic
+// order walkthrough. Real accounts and the farmer's current stock are never
+// used to manufacture past sales.
+import { randomUUID } from 'node:crypto';
+import { Op } from 'sequelize';
+import { models } from '../../src/models/index.js';
+import { cropSelection } from '../../shared/crop-catalog.js';
+import { districts, findPlace } from '../../shared/geography/index.js';
+
+const regions = ['Rangpur', 'Bogura', 'Rajshahi', 'Dinajpur', 'Jashore', 'Cumilla']
+  .map(name => findPlace(districts, name));
+const products = [
+  { crop: 'potato', variety: 'red', price: 28 }, { crop: 'tomato', price: 44 },
+  { crop: 'carrot', price: 52 }, { crop: 'cucumber', price: 34 },
+  { crop: 'radish', price: 23 }, { crop: 'pumpkin', price: 85, piece: true },
+  { crop: 'corn', price: 12, piece: true },
+];
+const names = ['রুবিনা খাতুন', 'হারুন মিয়া', 'সাবিনা বেগম'];
+const bangla = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
+const dayMs = 86400000;
+const dateInDhaka = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' });
+function identity(slot) {
+  return {
+    id: 'fbde1000-0000-4000-8000-' + String(slot).padStart(12, '0'),
+    phone: '0170009' + String(slot).padStart(4, '0'),
+    slot,
+  };
+}
+
+export const marketFarmers = regions.flatMap((region, r) => names.map((name, f) => {
+  const i = r * 3 + f;
+  return { ...identity(101 + i), key: 'market-farmer' + (i + 1), name, district: region.bn,
+    upazila: region.upazilas[f].bn, farm: region.bn + ' নমুনা খামার ' + bangla(f + 1), village: 'বাজারপাড়া' };
+}));
+export const marketBuyers = regions.map((region, i) => ({
+  ...identity(201 + i), key: 'market-buyer' + (i + 1), name: region.bn + ' বাজার প্রতিনিধি',
+  business: region.bn + ' নমুনা আড়ত', type: 'পাইকারি আড়ত', address: 'প্রধান বাজার, ' + region.bn, status: 'approved',
+}));
+
+export const marketLots = marketFarmers.flatMap((farmer, i) => products.map((p, j) => {
+  const region = Math.floor(i / 3);
+  const unit = p.piece ? 'piece' : i % 3 === 2 ? 'ton' : 'kg';
+  const scale = unit === 'ton' ? 1000 : 1;
+  return { key: farmer.key + '-' + p.crop, farmer: farmer.key, crop: p.crop, variety: p.variety, unit,
+    quantity: (120 + region * 24 + (i % 3) * 17 + j * 11) / scale,
+    price: (p.price + region + (i % 3) - 1) * scale, status: 'active' };
+}));
+export const marketDemands = marketBuyers.flatMap((buyer, i) => products.map((p, j) => ({
+  key: buyer.key + '-' + p.crop, buyer: buyer.key, crop: p.crop, variety: p.variety,
+  quantity: 80 + i * 19 + j * 8, unit: p.piece ? 'piece' : 'kg', status: 'active',
+  instructions: 'বাছাই করা ফসল বাজারে সরবরাহ করুন।',
+})));
+
+async function recordSalesDay(transaction, completedAt) {
+  const day = Math.floor(completedAt.getTime() / dayMs);
+  const orders = [], portions = [], items = [];
+  const createdAt = new Date(completedAt.getTime() - dayMs);
+  const harvestDate = dateInDhaka.format(createdAt), availableDate = dateInDhaka.format(completedAt);
+  for (const [r, region] of regions.entries()) {
+    for (const [j, p] of products.entries()) {
+      const f = (day + j) % 3;
+      const farmer = marketFarmers[r * 3 + f], buyer = marketBuyers[(day + r + j) % marketBuyers.length];
+      const unit = p.piece ? 'piece' : f === 2 ? 'ton' : 'kg';
+      const scale = unit === 'ton' ? 1000 : 1;
+      const amount = 35 + ((day * (j + 2) + r * 13) % 81);
+      const price = p.price + r + ((day + j) % 7) - 3;
+      const quantity = (amount / scale).toFixed(3), totalCost = (amount * price).toFixed(2);
+      const crop = cropSelection(p.crop, p.variety);
+      const orderId = randomUUID(), portionId = randomUUID();
+      orders.push({ id: orderId, buyerId: buyer.id, mode: 'individual', requestId: randomUUID(), requestHash: 'demo-completed-sale',
+        totalQuantity: quantity, totalCost, createdAt, updatedAt: completedAt, completedAt,
+        snapshot: { ...crop, unit, requestedQuantity: quantity, deliveryAddress: buyer.address, instructions: '',
+          buyerName: buyer.name, buyerPhone: buyer.phone, businessName: buyer.business } });
+      portions.push({ id: portionId, orderId, farmerId: farmer.id, quantity, totalCost,
+        status: 'accepted', progress: 'completed', respondedAt: createdAt,
+        deliveryConfirmedAt: completedAt, receiptConfirmedAt: completedAt, createdAt, updatedAt: completedAt,
+        snapshot: { fullName: farmer.name, phone: farmer.phone, farmName: farmer.farm } });
+      items.push({ portionId, quantity, subtotal: totalCost,
+        snapshot: { ...crop, unit, pricePerUnit: (price * scale).toFixed(2), harvestDate, availableDate,
+          district: region.bn, upazila: farmer.upazila, farmAddress: [farmer.farm, farmer.upazila, region.bn].join(', '),
+          farmerName: farmer.name, farmerPhone: farmer.phone, farmName: farmer.farm } });
+    }
+  }
+  await models.Order.bulkCreate(orders, { transaction });
+  await models.OrderPortion.bulkCreate(portions, { transaction });
+  await models.OrderItem.bulkCreate(items, { transaction });
+  return orders.length;
+}
+
+// A completed batch and its date marker commit together. Running again next
+// week fills only the missing days needed for the two seven-day comparison.
+export async function fillMarketHistory(transaction, SeedVersion, now = new Date()) {
+  const today = new Date(dateInDhaka.format(now) + 'T00:00:00+06:00');
+  const dates = Array.from({ length: 14 }, (_, i) => new Date(today.getTime() - (13 - i) * dayMs));
+  const marker = date => 'market-sales-' + dateInDhaka.format(date);
+  const existing = await SeedVersion.findAll({ where: { name: { [Op.in]: dates.map(marker) } }, transaction });
+  const recorded = new Set(existing.map(row => row.name));
+  let count = 0;
+  for (const date of dates) {
+    if (recorded.has(marker(date))) continue;
+    count += await recordSalesDay(transaction, date);
+    await SeedVersion.create({ name: marker(date) }, { transaction });
+  }
+  return count;
+}

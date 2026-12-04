@@ -136,6 +136,12 @@
   top: 0.75rem;
   left: 0.75rem;
 }
+.crop-insight-trigger {
+  position: absolute; inset: .75rem .75rem auto auto; display: grid; place-items: center;
+  width: 2.25rem; height: 2.25rem; border: 1px solid var(--color-outline-variant); border-radius: .45rem;
+  background: var(--color-surface-container-lowest); color: var(--color-primary); box-shadow: 0 1px 5px #09241933;
+}
+.crop-insight-trigger:hover { background: var(--color-primary-fixed); }
 .crop-photo-count {
   display: inline-flex;
   align-items: center;
@@ -569,4 +575,25 @@
   .listing-dialog {
     padding: 1.25rem;
   }
+}
+
+.listing-dialog.insight-dialog { width: min(36rem, calc(100% - 2rem)); max-width: 36rem; max-height: 85dvh; overflow: auto; }
+.insight-dialog header, .insight-dialog h2, .insight-summary h3 { display: flex; align-items: center; gap: .5rem; }
+.insight-dialog header { justify-content: space-between; }
+.insight-dialog h2, .insight-dialog h3 { margin: 0; }
+.insight-dialog h3 { font-size: 1rem; font-weight: 600; }
+.insight-dialog p { margin-block: .35rem .6rem; }
+.insight-close { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; }
+.insight-close:hover, .insight-summary { background: var(--color-surface-container); }
+.insight-dialog .insight-time { font-size: .82rem; color: var(--color-on-surface-variant); }
+.insight-summary { border-radius: .7rem; padding: .85rem 1rem; margin-block: 1rem; }
+.insight-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.insight-totals strong { display: block; font-size: 1.15rem; }
+.insight-section { border-top: 1px solid var(--color-outline-variant); margin-top: .9rem; padding-top: .75rem; }
+.insight-week { display: grid; grid-template-columns: auto minmax(1rem, 1fr) auto; gap: .55rem; align-items: center; margin-top: .4rem; font-size: .9rem; }
+.insight-bar { height: .5rem; background: var(--color-surface-container); border-radius: 1rem; overflow: hidden; }
+.insight-bar i { display: block; height: 100%; background: var(--color-surface-tint); }
+@media (max-width: 400px) {
+  .insight-week { grid-template-columns: 1fr auto; }
+  .insight-bar { grid-row: span 1; grid-column: 1 / -1; order: 1; }
 }

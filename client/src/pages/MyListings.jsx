@@ -13,9 +13,12 @@ import {
   Trash2,
   LoaderCircle,
   Images,
+  Sparkles,
 } from 'lucide-react';
 import AuthGate from '../components/AuthGate.jsx';
 import ListingConfirmation from '../components/ListingConfirmation.jsx';
+import FarmerMarketInsights from '../components/FarmerMarketInsights.jsx';
+import AiButtonTrack from '../components/AiButtonTrack.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { apiRequest, mediaUrl } from '../lib/api.js';
 import { bangla } from '../lib/registration.js';
@@ -40,6 +43,7 @@ function MyListingsContent() {
     [action, setAction] = useState(null),
     [dialogError, setDialogError] = useState('');
   const alert = useRef(null);
+  const [insightId, setInsightId] = useState(null);
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -192,6 +196,11 @@ function MyListingsContent() {
                     <span className={`listing-status listing-status-${listing.status}`}>
                       {statusLabels[listing.status]}
                     </span>
+                    <button type="button" className="crop-insight-trigger"
+                      aria-label={listing.cropName + ' ফসলের এআই বাজার বিশ্লেষণ'} aria-haspopup="dialog"
+                      title="এআই দিয়ে বাজার বুঝুন" onClick={() => setInsightId(listing.id)}>
+                      <AiButtonTrack /><Sparkles size={17} aria-hidden="true" />
+                    </button>
                     <span className="crop-photo-count">
                       <Images size={14} aria-hidden="true" /> {bangla(listing.photos.length)}
                     </span>
@@ -332,6 +341,7 @@ function MyListingsContent() {
           </div>
         ))
       )}
+      {insightId && <FarmerMarketInsights key={insightId} listingId={insightId} onClose={() => setInsightId(null)} />}
       {action && (
         <ListingConfirmation
           action={action}
@@ -348,9 +358,10 @@ function MyListingsContent() {
 }
 
 export default function MyListings() {
+  const { user } = useAuth();
   return (
     <AuthGate role="farmer">
-      <MyListingsContent />
+      <MyListingsContent key={user?.id} />
     </AuthGate>
   );
 }

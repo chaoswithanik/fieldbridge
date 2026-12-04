@@ -7,6 +7,8 @@ import { AppError } from '../lib/errors.js';
 import { photoFilenamePattern } from '../lib/listing-validation.js';
 import { listingPhotoDirectory } from '../services/listing-photos.js';
 import { editFarmerProfile } from '../services/farmers.js';
+import { farmerMarketReport } from '../services/farmer-insights.js';
+import { summarizeFarmerReport } from '../services/farmer-insight-summary.js';
 import {
   listOwnListings,
   findOwnListing,
@@ -83,6 +85,15 @@ farmerRouter.get('/listings/:id', async (req, res) => {
     success: true,
     listing: ownListing(await findOwnListing(req.user.id, req.params.id)),
   });
+});
+const insightLimit = rateLimit({
+  windowMs: 15 * 60_000, limit: 30, keyGenerator: req => req.user.id,
+  standardHeaders: 'draft-8', legacyHeaders: false,
+  message: { success: false, message: 'অল্প সময়ে অনেকবার বাজার বিশ্লেষণ দেখা হয়েছে। কিছুক্ষণ পরে চেষ্টা করুন।' },
+});
+farmerRouter.post('/listings/:id/market-insights', insightLimit, async (req, res) => {
+  const report = await farmerMarketReport(req.user.id, req.params.id);
+  res.json({ success: true, report, summary: await summarizeFarmerReport(report) });
 });
 farmerRouter.get('/listings/:id/photos/:filename', async (req, res) => {
   if (!photoFilenamePattern.test(req.params.filename))
