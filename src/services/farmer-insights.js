@@ -41,11 +41,32 @@ function publicTotals(row) {
   return { quantity: Number(row.quantity || 0), records, people };
 }
 
+// Requirements store a delivery address as free text. Use the district at the
+// end of that address; a district mentioned in a road or business name is not enough.
+function deliveryDistrictCondition(district) {
+  if (!district) return literal('1 = 0');
+  const names = district.names.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const pattern = '(^|[[:space:],;ঃ:])(' + names.join('|') +
+    ')([[:space:]]+(জেলা|district))?([[:space:],-]+[0-9০-৯]{4})?[[:space:].।]*$';
+  return where(col('PurchaseRequirement.delivery_address'), { [Op.regexp]: pattern });
+}
+
+function balance(demand, stock) {
+  if (!demand || !stock) return 'insufficient';
+  if (!demand.records && !stock.records) return 'none';
+  if (!demand.records) return 'stockOnly';
+  if (!stock.records) return 'demandOnly';
+  if (demand.quantity > stock.quantity) return 'moreDemand';
+  if (demand.quantity < stock.quantity) return 'moreStock';
+  return 'equal';
+}
+
 function completedWeek(items) {
   const orders = new Map(), farmers = new Set(), buyers = new Set();
   let quantity = 0;
   for (const item of items) {
     const amount = Number(item.quantity) * (item.unit === 'ton' ? 1000 : 1);
+    quantity += amount;
     const orderId = item['OrderPortion.order.id'];
     const order = orders.get(orderId) ?? { amount: 0, cost: 0 };
     order.amount += amount;
@@ -53,7 +74,6 @@ function completedWeek(items) {
     orders.set(orderId, order);
     farmers.add(item['OrderPortion.farmerId']);
     buyers.add(item['OrderPortion.order.buyerId']);
-    quantity += amount;
   }
   if (orders.size && Math.min(farmers.size, buyers.size) < minParticipants) return null;
   let priceBand = null;
@@ -64,7 +84,7 @@ function completedWeek(items) {
     const low = Math.floor(median / 5) * 5;
     priceBand = { low, high: low + 5 };
   }
-  return { quantity, orders: orders.size, priceBand };
+  return { orders: orders.size, quantity, priceBand };
 }
 
 export async function farmerMarketReport(farmerId, listingId, now = new Date()) {
@@ -76,11 +96,11 @@ export async function farmerMarketReport(farmerId, listingId, now = new Date()) 
   const places = district?.names ?? [listing.district];
   const unit = listing.unit === 'piece' ? 'piece' : 'kg';
   const units = unit === 'piece' ? ['piece'] : ['kg', 'ton'];
-  const scope = model => ({ unit: { [Op.in]: units }, status: 'active',
-    [Op.and]: [cropCondition(selection, names, key => col(model + '.' + columns[key]))] });
+  const scope = (model, ...conditions) => ({ unit: { [Op.in]: units }, status: 'active',
+    [Op.and]: [cropCondition(selection, names, key => col(model + '.' + columns[key])), ...conditions] });
   const cutoff = new Date(now.getTime() - week);
   const [demand, stock, items] = await Promise.all([
-    stockTotals(models.PurchaseRequirement, scope('PurchaseRequirement'), unit, [{
+    stockTotals(models.PurchaseRequirement, scope('PurchaseRequirement', deliveryDistrictCondition(district)), unit, [{
       model: models.User, as: 'buyer', attributes: [], required: true, where: { role: 'buyer', blocked: false },
       include: [{ model: models.BuyerProfile, as: 'buyerProfile', attributes: [], required: true, where: { status: 'approved' } }],
     }], 'buyer_id'),
@@ -93,21 +113,26 @@ export async function farmerMarketReport(farmerId, listingId, now = new Date()) 
         where(snapshot('district'), { [Op.in]: places }), where(snapshot('unit'), { [Op.in]: units })] },
       include: [{ model: models.OrderPortion, required: true, attributes: ['farmerId'],
         where: { status: 'accepted', progress: 'completed' },
-        include: [{ model: models.Order, as: 'order', required: true, attributes: ['id', 'buyerId', 'completedAt'],
-          where: { completedAt: { [Op.between]: [new Date(now.getTime() - 2 * week), now] } } }] }],
+        include: [{ model: models.Order, as: 'order', required: true, attributes: ['id', 'buyerId'],
+          where: { completedAt: { [Op.between]: [cutoff, now] } } }] }],
     }),
   ]);
-  const current = [], previous = [];
-  for (const item of items) {
-    (new Date(item['OrderPortion.order.completedAt']) >= cutoff ? current : previous).push(item);
-  }
-  const recent = completedWeek(current), prior = completedWeek(previous);
+  const recent = completedWeek(items);
+  const band = recent?.priceBand;
+  const ownPrice = Number(listing.pricePerUnit) / (listing.unit === 'ton' ? 1000 : 1);
+  const localDemand = district ? publicTotals(demand) : null;
+  const localStock = publicTotals(stock);
   return {
     crop: selection?.cropName ?? 'এই ফসল', district: district?.bn ?? 'বিজ্ঞাপনের জেলা',
-    unit, asOf: now.toISOString(), demand: publicTotals(demand), stock: publicTotals(stock),
-    recent: recent && { quantity: recent.quantity, orders: recent.orders },
-    prior: prior && { quantity: prior.quantity, orders: prior.orders },
-    ownPrice: Number(listing.pricePerUnit) / (listing.unit === 'ton' ? 1000 : 1),
-    priceBand: recent?.priceBand ?? null,
+    asOf: now.toISOString(), balance: balance(localDemand, localStock),
+    demand: !localDemand ? 'insufficient' : localDemand.records ? 'active' : 'none',
+    stock: !localStock ? 'insufficient' : localStock.records ? 'available' : 'none',
+    sales: !recent ? 'insufficient' : recent.orders ? 'active' : 'none',
+    price: !band ? 'insufficient' : ownPrice < band.low ? 'below' : ownPrice >= band.high ? 'above' : 'within',
+    figures: {
+      unit, demand: localDemand, stock: localStock,
+      completed: recent && { quantity: recent.quantity, orders: recent.orders },
+      ownPrice, priceBand: band ?? null,
+    },
   };
 }

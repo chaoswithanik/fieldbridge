@@ -1,27 +1,23 @@
 import { env } from '../config/env.js';
 
-const bn = value => new Intl.NumberFormat('bn-BD', { maximumFractionDigits: 3 }).format(value);
-
-// All displayed sentences come from verified figures. The model may prioritize
-// these sentences, but cannot introduce text, figures or identifying details.
+// Only these predefined Bengali observations can leave the server or reach the UI.
 export async function summarizeFarmerReport(report) {
-  const { demand, stock, recent, prior, priceBand } = report;
-  const unit = report.unit === 'piece' ? 'পিস' : 'কেজি';
+  const balances = {
+    moreDemand: 'জেলায় সরবরাহ চেয়ে যে পরিমাণ চাহিদা দেওয়া হয়েছে, তা স্থানীয় বিজ্ঞাপনগুলোর মজুতের চেয়ে বেশি।',
+    moreStock: 'জেলার বিজ্ঞাপনগুলোতে এখন যে পরিমাণ ফসল আছে, স্থানীয় সরবরাহের জন্য চাওয়া পরিমাণ তার চেয়ে কম।',
+    equal: 'জেলায় চাওয়া ফসলের পরিমাণ আর স্থানীয় বিজ্ঞাপনের মজুত এখন সমান।',
+    stockOnly: 'জেলায় ফসলের মজুত আছে। এই জেলায় সরবরাহ চেয়ে সক্রিয় চাহিদা পাওয়া যায়নি।',
+    demandOnly: 'এই জেলায় সরবরাহ চেয়ে চাহিদা আছে। স্থানীয় বিজ্ঞাপনে এখন মজুত পাওয়া যায়নি।',
+    none: 'জেলায় এই ফসলের সক্রিয় চাহিদা বা বিক্রির মজুত পাওয়া যায়নি।',
+  };
   const facts = [];
-  if (recent?.orders === 0 && prior?.orders === 0) {
-    facts.push('গত চৌদ্দ দিনে এই জেলায় এই ফসলের কোনো অর্ডার সম্পন্ন হয়নি।');
-  } else if (recent && prior) {
-    const movement = recent.quantity > prior.quantity ? 'বেশি' : 'কম';
-    facts.push(recent.quantity === prior.quantity
-      ? 'দুই সপ্তাহে সম্পন্ন অর্ডারে সরবরাহের পরিমাণ সমান ছিল।'
-      : `আগের সাত দিনের তুলনায় গত সাত দিনে ${bn(Math.abs(recent.quantity - prior.quantity))} ${unit} ${movement} সরবরাহ হয়েছে।`);
-    if (recent.quantity > prior.quantity && recent.orders < prior.orders)
-      facts.push('কমসংখ্যক অর্ডারে বেশি ফসল সরবরাহ হয়েছে। প্রতি অর্ডারে সরবরাহের গড় পরিমাণ বেড়েছে।');
-  }
-  if (demand?.records) facts.push(`সারা প্ল্যাটফর্মে ${bn(demand.people)} জন ক্রেতার সক্রিয় চাহিদা মোট ${bn(demand.quantity)} ${unit}।`);
-  if (stock?.records) facts.push(`জেলার ${bn(stock.records)}টি সক্রিয় বিজ্ঞাপনে এখন ${bn(stock.quantity)} ${unit} মজুত আছে।`);
-  if (priceBand) facts.push(`গত সাত দিনে জেলার ${bn(recent.orders)}টি সম্পন্ন অর্ডারের মাঝামাঝি দর ${bn(priceBand.low)} থেকে ${bn(priceBand.high)} টাকার নিচে ছিল।`);
-  if (!facts.length) facts.push('বাজারের প্রবণতা বোঝানোর মতো পর্যাপ্ত সম্মিলিত তথ্য এখনও নেই।');
+  if (balances[report.balance]) facts.push(balances[report.balance]);
+  else if (report.stock === 'available') facts.push('জেলায় এই ফসল বিক্রির জন্য আছে। চাহিদার সঙ্গে তুলনা করার মতো সম্মিলিত তথ্য এখনও কম।');
+  else if (report.demand === 'active') facts.push('এই জেলায় ফসল সরবরাহের চাহিদা আছে। মজুতের সঙ্গে তুলনা করার মতো সম্মিলিত তথ্য এখনও কম।');
+  if (report.sales === 'active') facts.push('গত সাত দিনে এই জেলার কৃষকেরা সম্পন্ন অর্ডারে ফসল সরবরাহ করেছেন।');
+  if (report.sales === 'none') facts.push('গত সাত দিনে এই জেলায় এই ফসলের কোনো অর্ডার সম্পন্ন হয়নি।');
+  if (report.price !== 'insufficient' && report.price) facts.push('সাম্প্রতিক লেনদেনের ভিত্তিতে আপনার চাওয়া দামের অবস্থান দেখা যাচ্ছে।');
+  if (!facts.length) facts.push('জেলার বাজার বুঝতে আরও কয়েকজন ক্রেতা ও কৃষকের তথ্য প্রয়োজন।');
   const fallback = { sentences: facts.slice(0, 2), curatedByAi: false };
   if (facts.length <= 2 || !env.gemini.apiKey) return fallback;
   try {

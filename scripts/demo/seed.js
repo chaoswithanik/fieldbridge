@@ -1,7 +1,7 @@
 import { DataTypes } from 'sequelize';
 import { cropSelection } from '../../shared/crop-catalog.js';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
 import { sequelize } from '../../src/config/database.js';
 import { env } from '../../src/config/env.js';
@@ -21,6 +21,30 @@ const email = (key) => `${key}@fieldbridge.example`;
 const phone = (index) => `0170009${String(index).padStart(4, '0')}`;
 const uploads = new URL('../../uploads/', import.meta.url);
 const passwordFile = new URL('demo-login.txt', uploads);
+
+async function writeDemoDirectory() {
+  const examples = [
+    ...[...farmers, ...marketFarmers].map((f, i) => ({
+      ...f, role: 'farmer', phone: f.phone ?? phone(11 + i), detail: f.district,
+    })),
+    ...[...buyers, ...marketBuyers].map((b, i) => ({
+      ...b, role: 'buyer', phone: b.phone ?? phone(21 + i), detail: b.business,
+    })),
+    { key: 'admin', id: adminId, phone: phone(1), role: 'admin', detail: '' },
+  ];
+  const rows = await models.User.findAll({
+    where: { email: examples.map(account => email(account.key)) },
+    attributes: ['id', 'email', 'role', 'phone', 'fullName'], raw: true,
+  });
+  const accounts = examples.flatMap(({ key, id, role, phone, detail }) => {
+    const user = rows.find(row => row.email === email(key) && row.role === role &&
+      (id ? row.id === id : row.phone === phone));
+    return user ? [{ key, role, name: user.fullName, detail, identifier: user.email }] : [];
+  });
+  const temp = new URL('demo-accounts-' + randomUUID() + '.tmp', uploads);
+  await writeFile(temp, JSON.stringify(accounts), { mode: 0o600 });
+  await rename(temp, new URL('demo-accounts.json', uploads));
+}
 
 async function demoPassword() {
   await mkdir(uploads, { recursive: true });
@@ -214,6 +238,7 @@ async function seed() {
 
 try {
   const result = await seed();
+  await writeDemoDirectory();
   console.log({
     created: `Created 1 admin, ${farmers.length} farmers, ${buyers.length} buyers, ${listings.length + 1} listings, ${demands.length + 1} demands and 5 orders.`,
     upgraded: 'Added the red potato listing and demand to your existing demo.',

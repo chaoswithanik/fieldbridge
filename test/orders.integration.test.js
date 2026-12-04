@@ -860,11 +860,13 @@ if (process.env.AUTH_INTEGRATION !== '1') {
       assert.equal((await read('buyer')).status, 403);
       assert.equal((await read('farmer2')).status, 404);
       const { farmerMarketReport } = await import('../src/services/farmer-insights.js');
-      assert.equal((await farmerMarketReport(farmers[0], listing.id)).unit, 'kg');
+      assert.equal((await farmerMarketReport(farmers[0], listing.id)).sales, 'none');
       const hidden = await read('farmer1');
       assert.equal(hidden.status, 200, JSON.stringify(hidden.data));
-      assert.equal(hidden.data.report.stock, null);
-      assert.equal(hidden.data.report.priceBand, null);
+      assert.equal(hidden.data.report.stock, 'insufficient');
+      assert.equal(hidden.data.report.price, 'insufficient');
+      assert.equal(hidden.data.report.figures.stock, null);
+      assert.equal(hidden.data.report.figures.priceBand, null);
       assert.equal(hidden.headers.get('cache-control'), 'no-store');
       const moreStock = await models.CropListing.bulkCreate([
         { ...fixture, ...crop, farmerId: farmers[1], quantity: '200' },
@@ -873,11 +875,14 @@ if (process.env.AUTH_INTEGRATION !== '1') {
         { ...fixture, ...crop, farmerId: farmers[2], unit: 'piece' },
         { ...fixture, ...crop, farmerId: farmers[1], district: 'রংপুর' },
       ]);
-      const demand = { ...crop, quantity: '10', unit: 'kg', deliveryAddress: 'PRIVATE_ADDRESS' };
+      const demand = { ...crop, quantity: '10', unit: 'kg', deliveryAddress: 'PRIVATE_ADDRESS, বগুড়া' };
       await models.PurchaseRequirement.create({ ...demand, buyerId: buyers[0] });
-      assert.equal((await read('farmer1')).data.report.demand, null);
+      assert.equal((await read('farmer1')).data.report.demand, 'insufficient');
       await models.PurchaseRequirement.bulkCreate([
-        { ...demand, buyerId: buyers[1] }, { ...demand, buyerId: buyers[2], unit: 'ton', quantity: '0.02' },
+        { ...demand, buyerId: buyers[1], deliveryAddress: 'market, Bogra District' },
+        { ...demand, buyerId: buyers[2], unit: 'ton', quantity: '0.02', deliveryAddress: 'গুদাম, বগুড়া-৫৮০০' },
+        { ...demand, buyerId: buyers[1], quantity: '999', deliveryAddress: 'বগুড়া রোড, রংপুর' },
+        { ...demand, buyerId: buyers[2], quantity: '999', deliveryAddress: 'শুধু গুদাম' },
         { ...demand, buyerId: buyers[2], status: 'fulfilled' }, { ...demand, buyerId: buyers[1], unit: 'piece' },
       ]);
       async function sale(i, ageDays, overrides = {}) {
@@ -890,31 +895,38 @@ if (process.env.AUTH_INTEGRATION !== '1') {
           snapshot: { ...crop, unit: i % 2 ? 'ton' : 'kg', district: 'Bogra', farmerPhone: 'PRIVATE_PHONE', ...overrides } });
       }
       for (let i = 0; i < 4; i++) await sale(i, 1);
-      assert.equal((await farmerMarketReport(farmers[0], listing.id)).priceBand, null);
-      assert.equal((await read('farmer1')).data.report.priceBand, null);
-      await sale(4, 1, { cropId: null, cropName: 'maize' });
       for (let i = 0; i < 3; i++) await sale(i, 10);
+      assert.equal((await farmerMarketReport(farmers[0], listing.id)).price, 'insufficient');
+      assert.equal((await read('farmer1')).data.report.price, 'insufficient');
+      await sale(4, 1, { cropId: null, cropName: 'maize' });
       await sale(2, 1, { district: 'রংপুর' });
       await sale(1, 1, { unit: 'piece' });
       await sale(0, 20);
       const response = await read('farmer1');
       assert.equal(response.status, 200);
       const { report, summary } = response.data;
-      assert.deepEqual(report.demand, { quantity: 40, records: 3, people: 3 });
-      assert.deepEqual(report.stock, { quantity: 500, records: 3, people: 3 });
-      assert.deepEqual(report.recent, { quantity: 50, orders: 5 });
-      assert.deepEqual(report.prior, { quantity: 30, orders: 3 });
-      assert.deepEqual(report.priceBand, { low: 20, high: 25 });
-      assert.equal(report.ownPrice, 30.5);
+      assert.equal(report.demand, 'active');
+      assert.equal(report.stock, 'available');
+      assert.equal(report.balance, 'moreStock');
+      assert.equal(report.sales, 'active');
+      assert.equal(report.price, 'above');
+      assert.ok(!('prior' in report));
+      assert.deepEqual(report.figures, {
+        unit: 'kg', demand: { records: 3, people: 3, quantity: 40 },
+        stock: { records: 3, people: 3, quantity: 500 }, completed: { orders: 5, quantity: 50 },
+        ownPrice: 30.5, priceBand: { low: 20, high: 25 },
+      });
       assert.equal(summary.curatedByAi, false);
       assert.doesNotMatch(JSON.stringify(response.data), /PRIVATE|farmerId|buyerId|snapshot/);
       // Multiple orders from one participant must not unlock a price or volume.
       for (let i = 0; i < 5; i++) await sale(0, 1, { unit: 'piece' });
       const pieces = await farmerMarketReport(farmers[2], moreStock[3].id);
-      assert.equal(pieces.unit, 'piece');
-      assert.equal(pieces.recent, null);
-      assert.equal(pieces.priceBand, null);
-      assert.equal(pieces.demand, null);
+      assert.equal(pieces.stock, 'insufficient');
+      assert.equal(pieces.sales, 'insufficient');
+      assert.equal(pieces.price, 'insufficient');
+      assert.equal(pieces.demand, 'insufficient');
+      assert.equal(pieces.figures.completed, null);
+      assert.equal(pieces.figures.demand, null);
     } finally {
       env.gemini.apiKey = key;
       await models.BuyerProfile.update({ status: 'pending' }, { where: { userId: actors.pending.id } });

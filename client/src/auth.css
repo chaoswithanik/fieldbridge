@@ -103,6 +103,31 @@ button:disabled {
   font-weight: 600;
   margin-top: .5rem;
 }
+.login-card-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: .6rem;
+}
+.demo-trigger { flex-shrink: 0; font-size: .85rem; }
+.demo-picker { width: 19rem; }
+.demo-roles {
+  position: sticky;
+  top: -.35rem;
+  display: flex;
+  gap: .25rem;
+  padding: .3rem 0 .45rem;
+  background: var(--color-surface-container-lowest);
+  border-bottom: 1px solid var(--color-outline-variant);
+}
+.demo-roles button { flex: 1; padding: .35rem; border-radius: .4rem; }
+.demo-roles button[aria-pressed=true] { background: var(--color-primary); color: var(--color-on-primary); }
+.demo-choice {
+  width: 100%; display: flex; justify-content: space-between; align-items: center;
+  gap: .5rem; padding: .55rem .6rem; text-align: start; border-radius: .4rem;
+}
+.demo-choice small { color: var(--color-on-surface-variant); }
+.demo-picker p { padding: .65rem; }
 .auth-card-description {
   color: var(--color-on-surface-variant);
   margin-top: 0.5rem;
