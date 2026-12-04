@@ -56,14 +56,15 @@ export default function MarketListing() {
   const replacementFrom =
     typeof location.state?.from === 'string' &&
     /^\/orders\/[a-f0-9-]{36}\/replacements(?:\?|$)/.test(location.state.from);
-  const destinationLabel = replacementFrom
+  const fromHome = location.state?.from === '/';
+  const destinationLabel = fromHome ? 'প্রথম পাতায় ফিরুন' : replacementFrom
     ? 'বিকল্প সরবরাহ দেখুন'
     : matchingFrom
       ? 'মিলে যাওয়া ফসল দেখুন'
       : 'বাজারে ফসল দেখুন';
   const from =
     typeof location.state?.from === 'string' &&
-    (replacementFrom || matchingFrom || /^\/marketplace(?:\?|$)/.test(location.state.from))
+    (fromHome || replacementFrom || matchingFrom || /^\/marketplace(?:\?|$)/.test(location.state.from))
       ? location.state.from
       : '/marketplace';
   const { data, loading, error, reload } = useMarketResource(`marketplace/listings/${id}`);

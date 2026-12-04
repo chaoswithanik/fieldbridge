@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Navigate, Routes, Route, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar.jsx';
 import Footer from './components/Footer.jsx';
+import Home from './pages/Home.jsx';
 import About from './pages/About.jsx';
 import NotFound from './pages/NotFound.jsx';
 import Register from './pages/Register.jsx';
@@ -29,6 +30,7 @@ export default function App() {
 
   useEffect(() => {
     const titles = {
+      '/': 'প্রথম পাতা',
       '/about': 'আমাদের সম্পর্কে',
       '/marketplace': 'ফসলের বাজার',
       '/requirements': 'আমার ক্রয় চাহিদা',
@@ -61,6 +63,7 @@ export default function App() {
       <Navbar />
       <main id="main-content" ref={main} tabIndex={-1}>
         <Routes>
+          <Route path="/" element={<Home />} />
           <Route path="/about" element={<About />} />
           <Route path="/marketplace" element={<Marketplace />} />
           <Route path="/marketplace/:id" element={<MarketListing />} />
