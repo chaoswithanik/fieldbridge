@@ -1,34 +1,37 @@
-import LocationFields from '../components/LocationFields.jsx';
-import { CropSuggestions } from '../components/CropPicker.jsx';
-import { useEffect, useState } from 'react';
+import { CompactSelect, FloatingPanel, SuggestInput } from '../components/CompactPickers.jsx';
+import MarketFilters, { rangeErrors } from '../components/MarketFilters.jsx';
+import { cropSuggestions } from '../components/CropPicker.jsx';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
-  Sprout,
+  X,
   Search,
   SlidersHorizontal,
-  RotateCcw,
   LoaderCircle,
   RefreshCw,
 } from 'lucide-react';
-import FormField from '../components/FormField.jsx';
 import MarketAccessNotice from '../components/MarketAccessNotice.jsx';
 import MarketCropCard from '../components/MarketCropCard.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { bangla } from '../lib/registration.js';
 import { unitLabels } from '../lib/listings.js';
-import { emptyMarketFilters, marketFilterKeys, useMarketResource } from '../lib/marketplace.js';
+import { marketFilterKeys, useMarketResource } from '../lib/marketplace.js';
 
 export default function Marketplace() {
   const { user } = useAuth();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
   const query = params.toString();
-  const [form, setForm] = useState(() => ({
-    ...emptyMarketFilters,
-    ...Object.fromEntries(marketFilterKeys.map((key) => [key, params.get(key) || ''])),
-  }));
+  const [draft, setDraft] = useState(null);
+  const filterButton = useRef(null);
+  const timer = useRef(null);
+  const composing = useRef(false);
+  const applied = Object.fromEntries(marketFilterKeys.map(key => [key, params.get(key) || '']));
+  const form = draft?.query === query ? draft.values : applied;
+  useEffect(() => () => clearTimeout(timer.current), [query]);
   const { data, loading, error, reload } = useMarketResource(
     `marketplace/listings${query ? `?${query}` : ''}`,
+    { keepPreviousData: true },
   );
   const categories = useMarketResource('marketplace/categories').data?.categories || [];
   const fullAccess =
@@ -37,32 +40,33 @@ export default function Marketplace() {
       : (data?.access.canViewPrices ??
         (user?.role === 'admin' ||
           (user?.role === 'buyer' && user.buyerProfile?.status === 'approved')));
-  useEffect(() => {
-    const current = new URLSearchParams(query);
-    setForm(Object.fromEntries(marketFilterKeys.map((key) => [key, current.get(key) || ''])));
-  }, [query]);
-  function change(event) {
-    setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
+  function commit(values, sort = params.get('sort')) {
+    clearTimeout(timer.current);
+    const next = new URLSearchParams();
+    for (const key of marketFilterKeys) {
+      const value = values[key].trim();
+      if (value && (fullAccess || !['minPrice', 'maxPrice'].includes(key))) next.set(key, value);
+    }
+    if (sort && sort !== 'newest' && (values.unit || !['quantity_desc', 'price_asc', 'price_desc'].includes(sort)) &&
+        (fullAccess || !sort.startsWith('price_'))) next.set('sort', sort);
+    if (next.toString() !== query) {
+      setDraft({ query: next.toString(), values });
+      setParams(next, { replace: true, preventScrollReset: true });
+    }
   }
-  function apply(event) {
-    event.preventDefault();
-    const next = Object.fromEntries(
-      Object.entries(form).filter(
-        ([key, value]) => value.trim() && (fullAccess || !['minPrice', 'maxPrice'].includes(key)),
-      ),
-    );
-    const sort = params.get('sort');
-    if (
-      sort &&
-      (form.unit || !['quantity_desc', 'price_asc', 'price_desc'].includes(sort)) &&
-      (fullAccess || !sort.startsWith('price_'))
-    )
-      next.sort = sort;
-    setParams(next);
+  function update(patch, debounce = false) {
+    clearTimeout(timer.current);
+    const values = { ...form, ...patch };
+    if (patch.unit === '') Object.assign(values, { minQuantity: '', maxQuantity: '', minPrice: '', maxPrice: '' });
+    setDraft({ query, values });
+    if (composing.current || Object.keys(rangeErrors(values)).length) return;
+    if (debounce) timer.current = setTimeout(() => commit(values), 350);
+    else commit(values);
   }
   function clear() {
-    setForm({ ...emptyMarketFilters });
-    setParams({});
+    clearTimeout(timer.current);
+    setDraft(null);
+    setParams({}, { replace: true, preventScrollReset: true });
   }
   function page(number) {
     const next = new URLSearchParams(params);
@@ -70,20 +74,47 @@ export default function Marketplace() {
     setParams(next);
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
-  const fieldErrors = error?.fields || {};
-  const unitOptions = [
-    { value: '', label: 'সব একক' },
-    ...Object.entries(unitLabels).map(([value, label]) => ({ value, label })),
-  ];
-  const activeFilters = marketFilterKeys.filter((key) => Boolean(params.get(key))).length;
+  const fieldErrors = { ...error?.fields, ...rangeErrors(form) };
+  const activeKeys = marketFilterKeys.filter(key => applied[key]);
+  const activeFilters = activeKeys.length;
+  const resultText = data ? `${bangla(data.total)}টি বিজ্ঞাপন পাওয়া গেছে` : loading ? 'ফসল খোঁজা হচ্ছে…' : 'ফলাফল দেখা যাচ্ছে না';
+  function chipLabel(key) {
+    const value = applied[key];
+    if (key === 'category') return categories.find(c => c.id === value)?.name || 'ফসলের শ্রেণি';
+    if (key === 'unit') return unitLabels[value] || value;
+    const labels = { minQuantity: 'অন্তত', maxQuantity: 'সর্বোচ্চ', minPrice: 'দাম কমপক্ষে', maxPrice: 'দাম সর্বোচ্চ',
+      harvestFrom: 'ফসল কাটা শুরু', harvestTo: 'ফসল কাটা শেষ', availableFrom: 'সরবরাহ শুরু', availableTo: 'সরবরাহ শেষ' };
+    if (!labels[key]) return value;
+    const suffix = key.endsWith('Quantity') ? (unitLabels[applied.unit] || '') : key.endsWith('Price') ? 'টাকা' : '';
+    return [labels[key], bangla(value), suffix].filter(Boolean).join(' ');
+  }
+  const filterChips = activeFilters > 0 && <>
+    {activeKeys.map(key => <button key={key} aria-label={chipLabel(key) + ' মুছুন'}
+      onClick={() => update(key === 'district' ? { district: '', upazila: '' } : { [key]: '' })}>
+      {chipLabel(key)} <X size={13} aria-hidden="true" />
+    </button>)}
+    <button className="market-clear" onClick={clear}>সব মুছুন</button>
+  </>;
   return (
-    <section className="page-container market-page">
+    <section className="page-container market-page market-browse">
       <div className="market-heading">
-        <div>
-          <span className="eyebrow">
-            <Sprout size={17} aria-hidden="true" /> মাঠ থেকে বাজারে
-          </span>
-          <h1>ফসলের বাজার</h1>
+        <h1>ফসলের বাজার</h1>
+        <div className="market-live-search" role="search" aria-label="বাজারে ফসল খুঁজুন">
+          <div className="market-query"><Search size={18} aria-hidden="true" />
+            <SuggestInput type="search" name="q" aria-label="ফসলের নাম" placeholder="ফসলের নাম দিয়ে খুঁজুন…" maxLength={100}
+              choices={cropSuggestions(form.q)} onPick={q => update({ q })} autoComplete="off" value={form.q}
+              onCompositionStart={() => { composing.current = true; clearTimeout(timer.current); }}
+              onCompositionEnd={e => { composing.current = false; update({ q: e.currentTarget.value }, true); }}
+              onChange={e => update({ q: e.target.value }, true)} />
+          </div>
+          <button type="button" className="button market-filter-trigger" ref={filterButton} popoverTarget="market-filter-panel">
+            <SlidersHorizontal size={16} /> ফিল্টার
+            {activeFilters > 0 && <span className="market-filter-count" aria-hidden="true">{bangla(activeFilters)}</span>}
+          </button>
+          <FloatingPanel anchor={filterButton} id="market-filter-panel" align="end" role="group" aria-label="বাজারের ফিল্টার">
+            <MarketFilters form={form} update={update} fullAccess={fullAccess} categories={categories} errors={fieldErrors} />
+            {filterChips && <div className="market-chips market-popup-chips">{filterChips}</div>}
+          </FloatingPanel>
         </div>
         {user?.role === 'farmer' && (
           <Link className="button button-secondary" to="/account/listings">
@@ -91,189 +122,16 @@ export default function Marketplace() {
           </Link>
         )}
       </div>
-      <MarketAccessNotice access={data?.access} />
-      <form className="market-search" onSubmit={apply} noValidate>
-        <div className="market-search-main">
-          <FormField
-            name="q"
-            list="market-crop-suggestions"
-            label="ফসলের নাম"
-            placeholder="বাংলা বা ইংরেজিতে খুঁজুন"
-            value={form.q}
-            onChange={change}
-            maxLength={100}
-            error={fieldErrors.q}
-            optional
-          />
-          <CropSuggestions id="market-crop-suggestions" query={form.q} />
-          <LocationFields
-            values={form}
-            errors={fieldErrors}
-            optional
-            onChange={(location) => setForm((current) => ({ ...current, ...location }))}
-          />
-          <FormField
-            name="unit"
-            label="একক"
-            value={form.unit}
-            onChange={change}
-            options={unitOptions}
-            error={fieldErrors.unit}
-            optional
-          />
-          <button className="button button-primary" type="submit">
-            <Search size={17} aria-hidden="true" /> ফসল খুঁজুন
-          </button>
-        </div>
-        <details
-          className="market-more-filters"
-          open={
-            Object.keys(fieldErrors).some(
-              (key) => !['q', 'district', 'upazila', 'unit', 'page', 'sort'].includes(key),
-            )
-              ? true
-              : undefined
-          }
-        >
-          <summary>
-            <SlidersHorizontal size={16} aria-hidden="true" /> আরও ফিল্টার{' '}
-            <span>পরিমাণ, তারিখ{fullAccess ? ' ও দাম' : ''}</span>
-          </summary>
-          <p className="field-hint">দাম বা পরিমাণ দিয়ে খুঁজতে আগে একক বেছে নিন।</p>
-          {categories.length > 0 && <FormField name="category" label="ফসলের শ্রেণি" value={form.category}
-            onChange={change} optional options={[{ value: '', label: 'সব শ্রেণি' }, ...categories.map(({ id, name }) => ({ value: id, label: name }))]} />}
-          <div className="market-filter-sections">
-            <fieldset>
-              <legend>মজুতের পরিমাণ</legend>
-              <div className="market-range">
-                <FormField
-                  name="minQuantity"
-                  label="সর্বনিম্ন পরিমাণ"
-                  inputMode="decimal"
-                  value={form.minQuantity}
-                  onChange={change}
-                  maxLength={13}
-                  error={fieldErrors.minQuantity}
-                  optional
-                />
-                <FormField
-                  name="maxQuantity"
-                  label="সর্বোচ্চ পরিমাণ"
-                  inputMode="decimal"
-                  value={form.maxQuantity}
-                  onChange={change}
-                  maxLength={13}
-                  error={fieldErrors.maxQuantity}
-                  optional
-                />
-              </div>
-            </fieldset>
-            <fieldset>
-              <legend>ফসল কাটার সময়</legend>
-              <div className="market-range">
-                <FormField
-                  name="harvestFrom"
-                  label="শুরুর তারিখ"
-                  type="date"
-                  value={form.harvestFrom}
-                  onChange={change}
-                  error={fieldErrors.harvestFrom}
-                  optional
-                />
-                <FormField
-                  name="harvestTo"
-                  label="শেষ তারিখ"
-                  type="date"
-                  value={form.harvestTo}
-                  onChange={change}
-                  error={fieldErrors.harvestTo}
-                  optional
-                />
-              </div>
-            </fieldset>
-            <fieldset>
-              <legend>সরবরাহ শুরুর সময়</legend>
-              <div className="market-range">
-                <FormField
-                  name="availableFrom"
-                  label="শুরুর তারিখ"
-                  type="date"
-                  value={form.availableFrom}
-                  onChange={change}
-                  error={fieldErrors.availableFrom}
-                  optional
-                />
-                <FormField
-                  name="availableTo"
-                  label="শেষ তারিখ"
-                  type="date"
-                  value={form.availableTo}
-                  onChange={change}
-                  error={fieldErrors.availableTo}
-                  optional
-                />
-              </div>
-            </fieldset>
-            {fullAccess && (
-              <fieldset>
-                <legend>প্রতি এককের দাম (টাকা)</legend>
-                <div className="market-range">
-                  <FormField
-                    name="minPrice"
-                    label="সর্বনিম্ন দাম"
-                    inputMode="decimal"
-                    value={form.minPrice}
-                    onChange={change}
-                    maxLength={13}
-                    error={fieldErrors.minPrice}
-                    optional
-                  />
-                  <FormField
-                    name="maxPrice"
-                    label="সর্বোচ্চ দাম"
-                    inputMode="decimal"
-                    value={form.maxPrice}
-                    onChange={change}
-                    maxLength={13}
-                    error={fieldErrors.maxPrice}
-                    optional
-                  />
-                </div>
-              </fieldset>
-            )}
-          </div>
-          <button className="button button-secondary market-filter-apply" type="submit">
-            ফিল্টার প্রয়োগ করুন
-          </button>
-        </details>
-        {(activeFilters > 0 || query) && (
-          <div className="market-filter-reset">
-            <span>{bangla(activeFilters)}টি ফিল্টার চালু</span>
-            <button className="text-button" type="button" onClick={clear}>
-              <RotateCcw size={14} aria-hidden="true" /> সব ফিল্টার মুছুন
-            </button>
-          </div>
-        )}
-      </form>
+      <MarketAccessNotice compact access={{ canViewPrices: fullAccess }} />
       <div className="market-results-toolbar">
-        <p role="status">
-          {loading
-            ? 'ফসল খোঁজা হচ্ছে…'
-            : data
-              ? `${bangla(data.total)}টি বিজ্ঞাপন পাওয়া গেছে`
-              : 'ফলাফল দেখা যাচ্ছে না'}
-        </p>
+        <p role="status">{resultText}{loading && data && <span className="sr-only">। হালনাগাদ হচ্ছে…</span>}</p>
+        <div className="market-chips market-toolbar-chips">{filterChips}</div>
         <div className="market-sort">
           <label htmlFor="market-sort">সাজান</label>
-          <select
+          <CompactSelect
             id="market-sort"
             value={params.get('sort') || 'newest'}
-            onChange={(event) => {
-              const next = new URLSearchParams(params);
-              next.set('sort', event.target.value);
-              next.delete('page');
-              setParams(next);
-            }}
+            onChange={e => commit(Object.keys(rangeErrors(form)).length ? applied : form, e.target.value)}
           >
             <option value="newest">নতুন বিজ্ঞাপন আগে</option>
             <option value="available_asc">আগে সরবরাহ হবে</option>
@@ -285,7 +143,7 @@ export default function Marketplace() {
                 <option value="price_desc">বেশি দাম আগে</option>
               </>
             )}
-          </select>
+          </CompactSelect>
           <button
             type="button"
             className="market-reload"
@@ -293,11 +151,11 @@ export default function Marketplace() {
             disabled={loading}
             aria-label="বাজারের তালিকা হালনাগাদ করুন"
           >
-            <RefreshCw size={17} aria-hidden="true" />
+            <RefreshCw className={loading ? 'spin' : undefined} size={17} aria-hidden="true" />
           </button>
         </div>
       </div>
-      {loading ? (
+      {loading && !data ? (
         <div className="admin-loading" role="status">
           <LoaderCircle className="spin" size={22} aria-hidden="true" /> ফসলের বিজ্ঞাপনগুলো দেখা
           হচ্ছে…
@@ -326,7 +184,7 @@ export default function Marketplace() {
             <nav className="review-pagination" aria-label="বাজারের পাতা">
               <button
                 className="button button-secondary"
-                disabled={data.page <= 1}
+                disabled={loading || data.page <= 1}
                 onClick={() => page(data.page - 1)}
               >
                 আগের পাতা
@@ -336,7 +194,7 @@ export default function Marketplace() {
               </span>
               <button
                 className="button button-secondary"
-                disabled={data.page >= data.pages}
+                disabled={loading || data.page >= data.pages}
                 onClick={() => page(data.page + 1)}
               >
                 পরের পাতা

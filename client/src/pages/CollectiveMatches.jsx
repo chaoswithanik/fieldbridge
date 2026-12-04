@@ -1,3 +1,4 @@
+import { CompactSelect } from '../components/CompactPickers.jsx';
 import { useEffect } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { UsersRound, RefreshCw, LoaderCircle, Search, MapPin, Phone } from 'lucide-react';
@@ -80,7 +81,7 @@ function CollectiveContent() {
         <p role="status">{bangla(combinations.length)}টি সমন্বয় পাওয়া গেছে</p>
         <div className="market-sort">
           <label htmlFor="collective-sort">সাজান</label>
-          <select
+          <CompactSelect
             id="collective-sort"
             value={data.sort}
             onChange={(event) =>
@@ -93,7 +94,7 @@ function CollectiveContent() {
             <option value="harvest_asc">আগে ফসল কাটা হবে</option>
             <option value="farmers_asc">কম কৃষক আগে</option>
             <option value="proximity_asc">কাছাকাছি অবস্থান আগে</option>
-          </select>
+          </CompactSelect>
         </div>
       </div>
       {combinations.length ? (

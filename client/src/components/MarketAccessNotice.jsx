@@ -2,7 +2,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { LockKeyhole } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 
-export default function MarketAccessNotice({ access }) {
+export default function MarketAccessNotice({ access, compact = false }) {
   const { user } = useAuth();
   const location = useLocation();
   if (!access || access.canViewPrices) return null;
@@ -12,7 +12,7 @@ export default function MarketAccessNotice({ access }) {
       <LockKeyhole size={19} aria-hidden="true" />
       <div>
         <strong>
-          {buyer
+          {compact ? 'দাম ও যোগাযোগ অনুমোদিত ক্রেতাদের জন্য।' : buyer
             ? 'দাম ও কৃষকের তথ্য দেখতে ক্রেতার অনুমোদন নেই।'
             : 'কৃষকের নাম, ফোন ও খামারের পূর্ণ ঠিকানা অনুমোদিত ক্রেতাদের জন্য।'}
         </strong>

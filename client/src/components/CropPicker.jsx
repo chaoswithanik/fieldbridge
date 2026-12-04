@@ -1,19 +1,11 @@
-import { useId } from 'react';
 import FormField from './FormField.jsx';
 import { cropCatalog, cropSelection, resolveCropName, searchCropCatalog } from '../../../shared/crop-catalog.js';
 
-export function CropSuggestions({ id, query }) {
-  return (
-    <datalist id={id}>
-      {searchCropCatalog(query).map(({ cropName, terms }) => (
-        <option key={cropName} value={cropName} label={terms.slice(1).join(' · ')} />
-      ))}
-    </datalist>
-  );
+export function cropSuggestions(query) {
+  return searchCropCatalog(query).map(item => item.cropName);
 }
 
 export default function CropPicker({ form, onChange, error, buyer, disabled, legacyName }) {
-  const list = useId();
   const crop = cropCatalog.find((item) => item.id === form.cropId);
   function type(text) {
     const selected = resolveCropName(text);
@@ -26,14 +18,13 @@ export default function CropPicker({ form, onChange, error, buyer, disabled, leg
   return (
     <>
       <FormField
-        name="cropName" label="ফসলের নাম" value={form.cropName} list={list}
+        name="cropName" label="ফসলের নাম" value={form.cropName} suggestions={cropSuggestions(form.cropName)} onPick={type}
         onChange={(event) => type(event.target.value)}
         onBlur={() => { if (crop) selectVariety(form.varietyId); }}
         placeholder="বাংলা বা ইংরেজিতে খুঁজুন" autoComplete="off" maxLength={100}
         error={error} disabled={disabled}
         hint={legacyName && !form.cropId ? `পুরোনো নাম ‘${legacyName}’। তালিকা থেকে ফসলটি শনাক্ত করুন।` : undefined}
       />
-      <CropSuggestions id={list} query={form.cropName} />
       {crop?.varieties.length > 0 && (
         <FormField
           name="varietyId" label="জাত" optional disabled={disabled} value={form.varietyId}

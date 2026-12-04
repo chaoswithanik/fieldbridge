@@ -8,13 +8,9 @@
 .location-trigger:focus-visible { outline: 2px solid var(--color-primary); }
 .location-trigger:disabled { opacity: .6; cursor: default; }
 .has-error .location-trigger { border-color: var(--color-error); }
-.location-popup {
-  position: absolute; z-index: 10; inset-inline: 0; top: 100%; margin-top: .25rem;
-  padding: .5rem; background: var(--color-surface-container-lowest); color: var(--color-on-surface);
-  border: 1px solid var(--color-outline-variant); border-radius: .5rem;
-  box-shadow: 0 4px 16px #132d201a;
-}
-.location-popup ul { list-style: none; padding: 0; margin: .25rem 0 0; max-height: min(14rem, 38vh); overflow-y: auto; overscroll-behavior: contain; }
+.compact-popup.location-popup { width: 14rem; padding: .45rem; }
+.location-popup input { width: 100%; min-width: 0; }
+.location-popup ul { list-style: none; padding: 0; margin: .25rem 0 0; max-height: min(10.5rem, 32vh); overflow-y: auto; overscroll-behavior: contain; }
 .location-popup li { display: flex; flex-direction: column; cursor: pointer; padding: .375rem .5rem; border-radius: .25rem; }
 .location-popup li:hover, .location-popup li.is-active { background: var(--color-surface-container, #edf4ee); }
 .location-popup small, .location-popup p { color: var(--color-on-surface-variant); }

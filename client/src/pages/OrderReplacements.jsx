@@ -1,3 +1,4 @@
+import { CompactSelect } from '../components/CompactPickers.jsx';
 import LocationFields from '../components/LocationFields.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
@@ -183,7 +184,7 @@ function ReplacementContent() {
               <h2 id="replacement-recommendations-title">উপযুক্ত সরবরাহের পরামর্শ</h2>
               <div className="market-sort">
                 <label htmlFor="replacement-ranking">সাজান</label>
-                <select
+                <CompactSelect
                   id="replacement-ranking"
                   value={ranking}
                   onChange={(event) => {
@@ -198,7 +199,7 @@ function ReplacementContent() {
                   <option value="harvest_asc">আগে ফসল কাটা হবে</option>
                   <option value="farmers_asc">কম কৃষক আগে</option>
                   <option value="proximity_asc">কাছাকাছি অবস্থান আগে</option>
-                </select>
+                </CompactSelect>
               </div>
             </div>
             {recommendations.loading ? (
@@ -310,17 +311,17 @@ function ReplacementContent() {
                 optional
                 onChange={(location) => setFilters((current) => ({ ...current, ...location }))}
               />
-              <label>
-                বিজ্ঞাপন সাজান
-                <select
+              <div className="replacement-sort-field">
+                <label htmlFor="replacement-sort">বিজ্ঞাপন সাজান</label>
+                <CompactSelect id="replacement-sort"
                   value={filters.sort}
                   onChange={(event) => setFilters({ ...filters, sort: event.target.value })}
                 >
                   <option value="available_asc">আগে সরবরাহ হবে</option>
                   <option value="price_asc">কম একক দাম আগে</option>
                   <option value="quantity_desc">বেশি মজুত আগে</option>
-                </select>
-              </label>
+                </CompactSelect>
+              </div>
               <button className="button button-secondary" type="submit">
                 <Search size={16} aria-hidden="true" /> খুঁজুন
               </button>

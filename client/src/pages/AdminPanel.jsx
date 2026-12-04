@@ -1,3 +1,4 @@
+import { CompactDate, CompactSelect } from '../components/CompactPickers.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useParams, useSearchParams, useLocation, useNavigate } from 'react-router-dom';
 import { LayoutDashboard, ClipboardCheck, Users, Sprout, ListChecks, Package, Tags, ArrowUpRight, RefreshCw } from 'lucide-react';
@@ -33,11 +34,10 @@ export function AdminLayout() {
         </NavLink>)}</nav>
     </aside>
     <nav className="admin-compact-nav" aria-label="অ্যাডমিন বিভাগ">
-      <label>অ্যাডমিন প্যানেল
-        <select value={pathname.replace(/\/$/, '')} onChange={e => navigate(e.target.value)}>
+      <label htmlFor="admin-section">অ্যাডমিন প্যানেল</label>
+        <CompactSelect id="admin-section" value={pathname.replace(/\/$/, '')} onChange={e => navigate(e.target.value)}>
           {links.map(([path, label]) => <option key={path} value={path ? `/admin/${path}` : '/admin'}>{label}</option>)}
-        </select>
-      </label>
+        </CompactSelect>
     </nav>
     <div className="admin-main"><Outlet /></div>
   </div></AuthGate>;
@@ -64,8 +64,8 @@ export function AdminOverview() {
       <div className="admin-metrics">{metrics.map(([key, label, path]) =>
         <Link key={key} to={`/admin/${path}`}><span>{label}<ArrowUpRight size={15}/></span><strong>{bangla(totals[key])}</strong></Link>)}</div>
       <section className="admin-sheet"><header className="admin-heading"><h2>কার্যক্রমের রিপোর্ট</h2>
-        <select aria-label="রিপোর্টের সময়সীমা" value={days} onChange={e => setDays(e.target.value)}>
-          {[7, 30, 90].map(n => <option key={n} value={n}>গত {bangla(n)} দিন</option>)}</select></header>
+        <CompactSelect aria-label="রিপোর্টের সময়সীমা" value={days} onChange={e => setDays(e.target.value)}>
+          {[7, 30, 90].map(n => <option key={n} value={n}>গত {bangla(n)} দিন</option>)}</CompactSelect></header>
         <dl className="admin-facts">{[['নতুন ব্যবহারকারী', report.newUsers], ['নতুন অর্ডার', report.newOrders],
           ['সম্পন্ন অর্ডার', report.completed], ['ডেলিভারি দেওয়া অংশ', report.deliveries],
           ['কৃষকদের নিশ্চিত করা নগদ মূল্য', formatMoney(report.cash)]].map(([label, value]) =>
@@ -158,18 +158,21 @@ function Directory({ section }) {
         </label>
         <button type="button" className="text-link" onClick={clearFilters}>সব মুছুন</button>
       </div>
-      {directoryFilters[section].map(({key, label, options}) => <label key={key}>{label}
-        <select name={key} value={applied[key] || ''} onChange={e => applyFilter(key, e.target.value)}>
+      {directoryFilters[section].map(({key, label, options}) => <div className="admin-filter-field" key={key}>
+        <label htmlFor={'admin-filter-' + key}>{label}</label>
+        <CompactSelect id={'admin-filter-' + key} name={key} value={applied[key] || ''} onChange={e => applyFilter(key, e.target.value)}>
           <option value="">সব</option>
           {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
-        </select></label>)}
-      <label>{section === 'users' ? 'নিবন্ধন' : 'তৈরি'} · তারিখ থেকে
-        <input name="from" type="date" max={applied.to || undefined} value={applied.from || ''} onChange={e => {
-          if (e.target.reportValidity()) applyFilter('from', e.target.value);
-        }}/></label>
-      <label>তারিখ পর্যন্ত<input name="to" type="date" min={applied.from || undefined} value={applied.to || ''} onChange={e => {
-        if (e.target.reportValidity()) applyFilter('to', e.target.value);
-      }}/></label>
+        </CompactSelect>
+      </div>)}
+      <div className="admin-filter-field">
+        <label htmlFor="admin-from">{section === 'users' ? 'নিবন্ধন' : 'তৈরি'} · তারিখ থেকে</label>
+        <CompactDate id="admin-from" name="from" max={applied.to || undefined} value={applied.from || ''} onChange={e => applyFilter('from', e.target.value)} />
+      </div>
+      <div className="admin-filter-field">
+        <label htmlFor="admin-to">তারিখ পর্যন্ত</label>
+        <CompactDate id="admin-to" name="to" min={applied.from || undefined} value={applied.to || ''} onChange={e => applyFilter('to', e.target.value)} />
+      </div>
     </form>
     {message && <p role="status">{message}</p>}
     <Resource resource={resource}>{({ records, total, page, pages }) => <>

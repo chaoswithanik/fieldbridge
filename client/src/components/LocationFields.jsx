@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { allUpazilas, districts, findPlace, searchPlaces } from '../../../shared/geography/index.js';
+import { FloatingPanel } from './CompactPickers.jsx';
 import './location-fields.css';
 
 function PlaceSelect({ label, name, options, value, onSelect, optional, disabled, error, showDistrict }) {
@@ -10,19 +11,14 @@ function PlaceSelect({ label, name, options, value, onSelect, optional, disabled
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
-  const results = searchPlaces(options, query);
+  const results = open ? searchPlaces(options, query) : [];
   const choices = optional && !query ? [null, ...results] : results;
   const selected = findPlace(options, value);
   const placeholder = disabled ? 'আগে জেলা বেছে নিন' : optional ? `সব ${label}` : `${label} বেছে নিন`;
 
-  function expand() {
-    setQuery('');
-    setActive(0);
-    setOpen(true);
-  }
   function close() {
-    setOpen(false);
-    trigger.current?.focus();
+    document.getElementById(id + '-popup').hidePopover();
+    trigger.current?.focus({ preventScroll: true });
   }
   function choose(place) {
     onSelect(place);
@@ -48,8 +44,8 @@ function PlaceSelect({ label, name, options, value, onSelect, optional, disabled
 
   return (
     <div className={`form-field location-field ${error ? 'has-error' : ''}`}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      onBlur={event => {
+        if (open && !event.currentTarget.contains(event.relatedTarget)) document.getElementById(id + '-popup').hidePopover();
       }}>
       <label htmlFor={id} id={`${id}-label`}>
         {label} {!optional && <span className="required-mark" aria-label="আবশ্যক">*</span>}
@@ -58,14 +54,21 @@ function PlaceSelect({ label, name, options, value, onSelect, optional, disabled
         aria-labelledby={`${id}-label ${id}-value`} aria-expanded={open}
         aria-controls={open ? `${id}-list` : undefined} aria-haspopup="listbox"
         disabled={disabled} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined}
-        onClick={() => open ? close() : expand()}
-        onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); expand(); } }}>
+        popoverTarget={id + '-popup'}
+        onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); document.getElementById(id + '-popup').showPopover(); } }}>
         <span id={`${id}-value`}>{selected?.bn || value || placeholder}</span>
         <ChevronDown size={16} aria-hidden="true" />
       </button>
-      {open && (
-        <div className="location-popup">
-          <input autoFocus type="text" role="combobox" aria-label={`${label} খুঁজুন`}
+      <FloatingPanel anchor={trigger} id={id + '-popup'} className="location-popup"
+        onVisibilityChange={visible => {
+          setOpen(visible);
+          if (!visible) {
+            setQuery('');
+            setActive(0);
+          }
+        }}
+        onOpen={panel => panel.querySelector('input').focus({ preventScroll: true })}>
+          <input type="text" role="combobox" aria-label={`${label} খুঁজুন`}
             aria-expanded="true" aria-autocomplete="list" aria-controls={`${id}-list`}
             aria-activedescendant={choices.length ? `${id}-option-${active}` : undefined}
             placeholder="বাংলা বা ইংরেজিতে খুঁজুন" autoComplete="off" value={query}
@@ -84,8 +87,7 @@ function PlaceSelect({ label, name, options, value, onSelect, optional, disabled
             ))}
           </ul>
           {!choices.length && <p role="status">কোনো মিল পাওয়া যায়নি।</p>}
-        </div>
-      )}
+      </FloatingPanel>
       {error && <p className="field-error" id={`${id}-error`}>{error}</p>}
     </div>
   );

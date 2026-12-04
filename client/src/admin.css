@@ -27,7 +27,7 @@
 .admin-metrics a:hover { border-color:var(--color-surface-tint); }
 .admin-metrics strong { font-size:2rem; line-height:1; color:var(--color-primary); }
 .admin-sheet,.admin-record { padding:1rem 1.2rem; }
-.admin-main select,.admin-main input:not([type=checkbox]) { background:var(--color-surface-container-lowest); color:var(--color-on-surface); padding:.55rem .75rem; border:1px solid var(--color-outline); border-radius:.45rem; }
+.admin-main .compact-trigger,.admin-main input:not([type=checkbox]) { background:var(--color-surface-container-lowest); color:var(--color-on-surface); padding:.55rem .75rem; border:1px solid var(--color-outline); border-radius:.45rem; }
 .admin-controls { display:flex; flex-wrap:wrap; gap:.5rem; }
 .admin-controls input { flex:1; min-width:10rem; }
 .admin-facts div { display:flex; justify-content:space-between; gap:1rem; padding:.65rem 0; border-bottom:1px solid var(--color-outline-variant); }
@@ -63,8 +63,8 @@
   border: 1px solid var(--color-outline-variant);
   border-radius: .875rem;
 }
-.admin-filter-panel label { display: grid; gap: .2rem; font-size: .875rem; }
-.admin-filter-panel select, .admin-filter-panel input { min-width: 0; width: 100%; }
+.admin-filter-panel label, .admin-filter-field { display: grid; gap: .2rem; font-size: .875rem; }
+.admin-filter-panel .compact-trigger, .admin-filter-panel input { min-width: 0; width: 100%; }
 .admin-filter-query {
   grid-column: 1 / -1;
   display: grid;
@@ -87,8 +87,8 @@
     background: var(--color-surface-container-lowest); border-top: 1px solid var(--color-outline-variant);
     padding: .45rem 1rem calc(.45rem + env(safe-area-inset-bottom));
   }
-  .admin-compact-nav label { display: flex; justify-content: center; gap: 1rem; align-items: center; }
-  .admin-compact-nav select { max-width: 65%; border: 1px solid var(--color-outline); border-radius: .5rem; padding: .5rem; }
+  .admin-compact-nav { display: flex; justify-content: center; gap: 1rem; align-items: center; }
+  .admin-compact-nav .compact-trigger { max-width: 65%; border: 1px solid var(--color-outline); border-radius: .5rem; padding: .5rem; }
   html:has(.admin-layout) { scroll-padding-bottom: calc(4rem + env(safe-area-inset-bottom)); }
   .app-shell:has(.admin-layout) { padding-bottom: calc(4rem + env(safe-area-inset-bottom)); }
   .admin-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }

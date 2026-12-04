@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ChevronDown, Monitor, Moon, Sun } from 'lucide-react';
+import { CompactSelect } from './CompactPickers.jsx';
+import { Monitor, Moon, Sun } from 'lucide-react';
 
 const storageKey = 'fieldbridge-theme';
 const themes = {
@@ -42,14 +43,11 @@ export default function ThemeSelect() {
 
   const Icon = themes[theme].icon;
   return (
-    <label className="theme-select" title={`থিম: ${themes[theme].label}`}>
-      <Icon size={19} aria-hidden="true" />
-      <ChevronDown size={12} aria-hidden="true" />
-      <select aria-label="থিম নির্বাচন করুন" value={theme} onChange={change}>
+    <CompactSelect className="theme-select" title={`থিম: ${themes[theme].label}`}
+      icon={<Icon size={19} aria-hidden="true" />} aria-label="থিম নির্বাচন করুন" value={theme} onChange={change}>
         {Object.entries(themes).map(([value, { label }]) => (
           <option key={value} value={value}>{label}</option>
         ))}
-      </select>
-    </label>
+    </CompactSelect>
   );
 }

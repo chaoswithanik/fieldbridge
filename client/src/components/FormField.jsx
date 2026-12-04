@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CompactDate, CompactSelect, SuggestInput } from './CompactPickers.jsx';
 import { Eye, EyeOff } from 'lucide-react';
 
 export default function FormField({
@@ -10,12 +11,14 @@ export default function FormField({
   type = 'text',
   multiline = false,
   options,
+  suggestions,
+  onPick,
   ...props
 }) {
   const [visible, setVisible] = useState(false);
   const password = type === 'password';
   const id = `field-${name}`;
-  const Input = options ? 'select' : multiline ? 'textarea' : 'input';
+  const Input = options ? CompactSelect : type === 'date' ? CompactDate : suggestions ? SuggestInput : multiline ? 'textarea' : 'input';
   return (
     <div className={`form-field ${error ? 'has-error' : ''}`}>
       <label htmlFor={id}>
@@ -37,14 +40,10 @@ export default function FormField({
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
           className={password ? 'password-input' : ''}
+          {...(options && { options })}
+          {...(suggestions && { choices: suggestions, onPick })}
           {...props}
-        >
-          {options?.map((option) => (
-            <option value={option.value} key={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </Input>
+        />
         {password && (
           <button
             type="button"
