@@ -26,7 +26,12 @@ export default function Navbar() {
     user?.role === 'buyer'
       ? [...links.slice(0, 3), { to: '/orders', label: 'আমার অর্ডার' }, ...links.slice(3)]
       : user?.role === 'farmer'
-        ? [...links.slice(0, 2), { to: '/orders', label: 'আমার অর্ডার' }, ...links.slice(3)]
+        ? [
+            ...links.slice(0, 2),
+            { to: '/account/listings', label: 'আমার বিজ্ঞাপন' },
+            { to: '/orders', label: 'আমার অর্ডার' },
+            ...links.slice(3),
+          ]
         : links;
   const [leaving, setLeaving] = useState(false);
   const [logoutError, setLogoutError] = useState('');

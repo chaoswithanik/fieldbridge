@@ -14,7 +14,8 @@ import { placeOrder, previewOrder, respondToOrder } from '../../src/services/ord
 import { confirmReplacement, previewReplacement } from '../../src/services/replacements.js';
 import { farmers, buyers, listings, demands, redPotatoLot, redPotatoDemand } from './fixtures.js';
 
-import { marketFarmers, marketBuyers, marketLots, marketDemands, fillMarketHistory, varyExistingMarketQuantities } from './market.js';
+import { marketFarmers, marketBuyers, marketLots, marketDemands, localBuyers, localDemands,
+  fillMarketHistory, varyExistingMarketQuantities } from './market.js';
 
 const adminId = 'fbde0000-0000-4000-8000-000000000001';
 const email = (key) => `${key}@fieldbridge.example`;
@@ -27,7 +28,7 @@ async function writeDemoDirectory() {
     ...[...farmers, ...marketFarmers].map((f, i) => ({
       ...f, role: 'farmer', phone: f.phone ?? phone(11 + i), detail: f.district,
     })),
-    ...[...buyers, ...marketBuyers].map((b, i) => ({
+    ...[...buyers, ...marketBuyers, ...localBuyers].map((b, i) => ({
       ...b, role: 'buyer', phone: b.phone ?? phone(21 + i), detail: b.business,
     })),
     { key: 'admin', id: adminId, phone: phone(1), role: 'admin', detail: '' },
@@ -247,8 +248,15 @@ async function seed() {
         await SeedVersion.create({ name: quantitiesVersion }, { transaction });
         await SeedVersion.create({ name: namesVersion }, { transaction });
       }
+      const localVersion = 'district-buyer-baskets';
+      const addedLocalBuyers = !await SeedVersion.findByPk(localVersion, { transaction });
+      if (addedLocalBuyers) {
+        const { businesses } = await createAccounts(transaction, admin, await demoPassword(), files, [], localBuyers);
+        await createDemands(transaction, businesses, localDemands);
+        await SeedVersion.create({ name: localVersion }, { transaction });
+      }
       const sales = await fillMarketHistory(transaction, SeedVersion);
-      return { base, addedMarket: !installed, sales };
+      return { base, addedMarket: !installed, addedLocalBuyers, sales };
     });
   } catch (error) {
     await Promise.all([deleteListingPhotos(files.photos), deleteBuyerDocuments(files.documents)]);
@@ -267,6 +275,7 @@ try {
   }[result.base]);
   if (result.sales !== undefined) {
     if (result.addedMarket) console.log('Added six districts of market data: 18 farmers, 6 buyers, 126 listings and 42 active demands.');
+    if (result.addedLocalBuyers) console.log(`Added ${localBuyers.length} local buyers and ${localDemands.length} district crop demands.`);
     console.log('New completed demo orders:', result.sales);
     console.log('Market analysis: market-farmer1@fieldbridge.example → /account/listings');
   }

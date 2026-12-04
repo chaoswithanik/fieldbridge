@@ -44,6 +44,28 @@ export const marketBuyers = regions.map((region, i) => ({
   business: region.bn + ' নমুনা আড়ত', type: 'পাইকারি আড়ত', address: 'প্রধান বাজার, ' + region.bn, status: 'approved',
 }));
 
+const localBuyerNames = [
+  ['নাজিম উদ্দিন', 'লাবনী সাহা', 'ফারুক হোসেন'],
+  ['রেহানা আক্তার', 'দীপক রায়', 'আনোয়ার হোসেন'],
+  ['শারমিন সুলতানা', 'সৌমেন দাস', 'রফিকুল ইসলাম'],
+  ['অপর্ণা রায়', 'কামাল উদ্দিন', 'মাসুদ রানা'],
+  ['আরিফুল হক', 'তনুশ্রী পাল', 'ফারজানা ইয়াসমিন'],
+  ['সালমা আক্তার', 'রঞ্জন কুমার', 'সাইদুল ইসলাম'],
+];
+// Rotate the baskets by district so the same crops are not always in high demand.
+const buyerBaskets = [
+  { type: 'খুচরা বাজার', business: 'সবজি বিপণি', crops: [0, 1, 2, 3] },
+  { type: 'রেস্তোরাঁ', business: 'ভাতঘর', crops: [0, 1, 4, 5] },
+  { type: 'পাইকারি আড়ত', business: 'ফসল ভাণ্ডার', crops: [1, 2, 3, 4] },
+];
+export const localBuyers = regions.flatMap((region, r) => buyerBaskets.map((basket, b) => {
+  const index = r * buyerBaskets.length + b;
+  const town = region.upazilas[b].bn;
+  return { ...identity(301 + index), key: 'local-buyer' + (index + 1), name: localBuyerNames[r][b],
+    business: town + ' ' + basket.business, type: basket.type, address: town + ' বাজার, ' + region.bn,
+    status: 'approved', products: basket.crops.map(offset => products[(r + offset) % products.length]) };
+}));
+
 export const marketLots = marketFarmers.flatMap((farmer, i) => products.map((p, j) => {
   const region = Math.floor(i / 3);
   const unit = p.piece ? 'piece' : i % 3 === 2 ? 'ton' : 'kg';
@@ -55,12 +77,18 @@ export const marketLots = marketFarmers.flatMap((farmer, i) => products.map((p, 
     previousQuantity: (120 + region * 24 + (i % 3) * 17 + j * 11) / scale,
     price: (p.price + region + (i % 3) - 1) * scale, status: 'active' };
 }));
+function marketDemand(buyer, p) {
+  return {
+    key: buyer.key + '-' + p.crop, buyer: buyer.key, crop: p.crop, variety: p.variety,
+    quantity: randomInt(Math.ceil(p.lotSize * 0.7), p.lotSize * 5 + 1),
+    unit: p.piece ? 'piece' : 'kg', status: 'active',
+    instructions: 'বাছাই করা ফসল বাজারে সরবরাহ করুন।',
+  };
+}
 export const marketDemands = marketBuyers.flatMap((buyer, i) => products.map((p, j) => ({
-  key: buyer.key + '-' + p.crop, buyer: buyer.key, crop: p.crop, variety: p.variety,
-  quantity: randomInt(Math.ceil(p.lotSize * 0.7), p.lotSize * 5 + 1),
-  previousQuantity: 80 + i * 19 + j * 8, unit: p.piece ? 'piece' : 'kg', status: 'active',
-  instructions: 'বাছাই করা ফসল বাজারে সরবরাহ করুন।',
+  ...marketDemand(buyer, p), previousQuantity: 80 + i * 19 + j * 8,
 })));
+export const localDemands = localBuyers.flatMap(buyer => buyer.products.map(p => marketDemand(buyer, p)));
 
 // Original market rows predate fixture IDs. Match their original values and skip
 // ambiguous, edited, or committed stock and requirements.
