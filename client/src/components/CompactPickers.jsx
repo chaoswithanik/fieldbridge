@@ -1,4 +1,4 @@
-import { Children, Fragment, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Children, Fragment, isValidElement, useId, useLayoutEffect, useRef, useState } from 'react';
 import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { bangla, digits } from '../lib/registration.js';
 import './compact-pickers.css';
@@ -192,7 +192,7 @@ export function CompactDate({ name, id, value, min, max, onChange, disabled, req
   </>;
 }
 
-export function SuggestInput({ choices, onPick, onChange, onBlur, ...props }) {
+export function SuggestInput({ choices, onPick, onChange, onBlur, onEnter, ...props }) {
   const anchor = useRef(null);
   const popup = useId();
   const [active, setActive] = useState(-1);
@@ -204,7 +204,7 @@ export function SuggestInput({ choices, onPick, onChange, onBlur, ...props }) {
     setExpanded(true);
   };
   const hide = () => { document.getElementById(popup)?.hidePopover(); setExpanded(false); setActive(-1); };
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (focused.current && choices.length) show();
     else hide();
   }, [props.value, choices.length]);
@@ -216,9 +216,13 @@ export function SuggestInput({ choices, onPick, onChange, onBlur, ...props }) {
       onBlur={e => { focused.current = false; hide(); onBlur?.(e); }}
       onChange={e => { focused.current = true; setActive(-1); onChange(e); }}
       onKeyDown={e => {
-        if (e.nativeEvent.isComposing) return;
+        if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
         if (e.key === 'Escape') { hide(); return; }
-        if (e.key === 'Enter' && expanded && choices[active]) { e.preventDefault(); pick(choices[active]); }
+        if (e.key === 'Enter') {
+          if (expanded && choices[active]) { e.preventDefault(); pick(choices[active]); }
+          else if (!e.repeat) onEnter?.(e);
+          return;
+        }
         if (['ArrowUp','ArrowDown'].includes(e.key) && choices.length) {
           e.preventDefault(); focused.current = true; show();
           const index = Math.min(choices.length-1, Math.max(0, active+(e.key==='ArrowDown'?1:-1)));

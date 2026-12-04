@@ -1134,7 +1134,7 @@ if (process.env.AUTH_INTEGRATION !== '1') {
     assert.equal((await get({ q: "' OR 1=1 --" })).data.total, 0);
     assert.equal(
       (await get({ unit: 'kg', district: 'রংপুর', sort: 'price_asc' })).data.listings[0].id,
-      marketRows[0].id,
+      marketRows[2].id,
     );
     assert.equal(
       (await get({ unit: 'kg', district: 'রংপুর', sort: 'price_desc' })).data.listings[0].id,
@@ -1142,7 +1142,7 @@ if (process.env.AUTH_INTEGRATION !== '1') {
     );
     assert.equal(
       (await get({ unit: 'kg', district: 'রংপুর', sort: 'quantity_desc' })).data.listings[0].id,
-      marketRows[1].id,
+      marketRows[2].id,
     );
     assert.equal(
       (await get({ district: 'রংপুর', sort: 'available_asc' })).data.listings[0].availableDate,
@@ -1163,6 +1163,35 @@ if (process.env.AUTH_INTEGRATION !== '1') {
     assert.equal(first.total, 16);
     assert.equal(second.listings.length, 4);
     assert.equal(new Set([...first.listings, ...second.listings].map((row) => row.id)).size, 16);
+  });
+
+  test('market compares weights and prices in either unit and offers only matching piece stock', async () => {
+    const stock = marketRows[0].get({ plain: true });
+    const common = { ...stock, id: undefined, cropName: 'ভুট্টা', cropId: 'corn' };
+    const entries = await models.CropListing.bulkCreate([
+      { ...common, quantity: '0.020', unit: 'ton', pricePerUnit: '20000' },
+      { ...common, quantity: '12', unit: 'kg', pricePerUnit: '25' },
+      { ...common, quantity: '0.005', unit: 'ton' },
+      { ...common, quantity: '80', unit: 'piece', cropId: null },
+    ]);
+    const get = async query => (await request('/api/marketplace/listings?' +
+      new URLSearchParams({ q: 'vutta', district: 'রংপুর', ...query }), { cookie: buyerCookie })).data;
+    try {
+      const kg = await get({ unit: 'kg', minQuantity: '10', maxQuantity: '20', sort: 'price_asc' });
+      assert.deepEqual(kg.listings.map(row => row.id), [entries[0].id, entries[1].id]);
+      assert.equal(kg.hasPieceAlternatives, true);
+      const ton = await get({ unit: 'ton', minQuantity: '0.012', maxPrice: '25000', minPrice: '25000' });
+      assert.deepEqual(ton.listings.map(row => row.id), [entries[1].id]);
+      assert.equal(ton.hasPieceAlternatives, true);
+      assert.equal((await get({ unit: 'kg', minQuantity: '21' })).total, 0);
+      assert.equal((await get({ unit: 'kg', availableFrom: '2026-12-01' })).hasPieceAlternatives, false);
+      assert.equal((await get({ unit: 'kg', district: 'Dhaka' })).hasPieceAlternatives, false);
+      const piece = await get({ unit: 'piece' });
+      assert.deepEqual(piece.listings.map(row => row.id), [entries[3].id]);
+      assert.equal(piece.hasPieceAlternatives, false);
+    } finally {
+      for (const row of entries) await row.destroy();
+    }
   });
 
   test('market photo URLs and direct details stop working when stock is closed, empty or unverified', async () => {

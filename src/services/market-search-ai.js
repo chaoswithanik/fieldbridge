@@ -39,7 +39,7 @@ function districtInPhrase(phrase) {
 }
 
 function catalogFilters(text) {
-  const phrase = normalized(text).replace(/[?!।.]+$/u, '').trim().replace(/ (?:ache|ase|আছে|চাই)$/u, '');
+  const phrase = normalized(text).replace(/[?!।.]+$/u, '').trim().replace(/ (?:ache|ase|lagbe|chai|আছে|লাগবে|চাই)$/u, '');
   const words = phrase.split(' ');
   // Only take this shortcut when the entire query is accounted for.
   for (let split = 1; split < words.length; split++) {
@@ -129,6 +129,17 @@ export async function interpretMarketSearch(text, canViewPrices) {
 
   const exact = catalogFilters(text);
   if (exact) return exact;
+
+  // Recognize a complete quantity + crop request locally, including Banglish.
+  const words = tokens(text.replace(/[?!।.]+$/u, ''));
+  const unit = Object.keys(unitWords).find(key => unitWords[key].test(words[1]));
+  if (unit && /^\d+(?:\.\d+)?$/u.test(words[0])) {
+    const named = catalogFilters(words.slice(2).join(' '));
+    if (named?.q) {
+      const { minQuantity } = marketplaceQuery({ unit, minQuantity: words[0] }, canViewPrices);
+      return { ...named, unit, minQuantity };
+    }
+  }
 
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
   const cacheKey = JSON.stringify([model, today, canViewPrices, text.trim()]);

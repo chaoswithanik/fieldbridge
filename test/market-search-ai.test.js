@@ -36,6 +36,15 @@ test('normalizes a Banglish request and caches the validated filters', async t =
   assert.deepEqual(JSON.parse(options.body).contents, [{ role: 'user', parts: [{ text }] }]);
 });
 
+test('recognizes vutta and explicit stock requests without a model guess', async t => {
+  const fetch = stubGemini(t, {});
+  assert.deepEqual(await interpretMarketSearch('vutta', false), { q: 'ভুট্টা' });
+  for (const [phrase, crop] of [['10 kg vutta lagbe', 'ভুট্টা'], ['১০ কেজি শসা লাগবে', 'শসা']]) {
+    assert.deepEqual(await interpretMarketSearch(phrase, false), { q: crop, unit: 'kg', minQuantity: '10' });
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
 test('price queries keep marketplace access restrictions even after an authorized cache hit', async t => {
   stubGemini(t, { q: { value: 'আলু', source: 'আলু' }, unit: { value: 'kg', source: 'কেজি' },
     maxPrice: { value: '40', source: 'সর্বোচ্চ ৪০ টাকায়' } });

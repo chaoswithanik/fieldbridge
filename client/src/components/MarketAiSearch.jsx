@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { LoaderCircle, Sparkles } from 'lucide-react';
 import { apiRequest } from '../lib/api.js';
 
-export default function MarketAiSearch({ text, onFilters, onMessage }) {
+export default function MarketAiSearch({ buttonRef, text, onFilters, onMessage }) {
   const pending = useRef(null);
   const [busy, setBusy] = useState(false);
   // This button belongs to a single completed, empty search.
@@ -28,8 +28,8 @@ export default function MarketAiSearch({ text, onFilters, onMessage }) {
       }
     }
   }
-  return <button type="button" className="market-ai-search" disabled={busy} aria-busy={busy}
-    title="Gemini দিয়ে খুঁজুন" aria-label={busy ? 'AI ফিল্টার বাছছে' : 'Gemini দিয়ে খুঁজুন'} onClick={interpret}>
+  return <button ref={buttonRef} type="button" className="market-ai-search" disabled={busy} aria-busy={busy}
+    title="Gemini দিয়ে খুঁজুন (Enter)" aria-label={busy ? 'AI ফিল্টার বাছছে' : 'Gemini দিয়ে খুঁজুন'} onClick={interpret}>
     {busy ? <LoaderCircle className="spin" size={16} aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />}
     <span aria-hidden="true">AI</span>
   </button>;

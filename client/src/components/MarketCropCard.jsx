@@ -4,8 +4,10 @@ import { mediaUrl } from '../lib/api.js';
 import { bangla } from '../lib/registration.js';
 import { unitLabels, formatAmount, formatDate } from '../lib/listings.js';
 
-export default function MarketCropCard({ listing, from, children }) {
+export default function MarketCropCard({ listing, from, searchUnit, children }) {
   const to = `/marketplace/${listing.id}`;
+  const convertedStock = listing.unit === 'ton' && searchUnit === 'kg' ? Number(listing.quantity) * 1000
+    : listing.unit === 'kg' && searchUnit === 'ton' ? Number(listing.quantity) / 1000 : null;
   return (
     <article className="crop-card market-crop-card">
       <Link
@@ -44,6 +46,7 @@ export default function MarketCropCard({ listing, from, children }) {
             <dt>মজুতের পরিমাণ</dt>
             <dd>
               {formatAmount(listing.quantity)} <span>{unitLabels[listing.unit]}</span>
+              {convertedStock !== null && <span> ({formatAmount(convertedStock, 6)} {unitLabels[searchUnit]})</span>}
             </dd>
           </div>
           <div>

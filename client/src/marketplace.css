@@ -486,7 +486,7 @@
   .market-browse .market-heading > .button { margin-inline-start: auto; }
 }
 .market-query {
-  display: flex; align-items: center; gap: .55rem; flex: 1; min-width: 0;
+  display: grid; grid-template-columns: 18px minmax(0, 1fr) 2.75rem; align-items: center; gap: .4rem; flex: 1; min-width: 0;
   padding-inline: .8rem; border: 1px solid var(--color-outline-variant); border-radius: .65rem;
   background: var(--color-surface-container-lowest); color: var(--color-surface-tint);
 }
@@ -499,6 +499,8 @@
 }
 .market-ai-search:hover { background: var(--color-primary-fixed); }
 .market-ai-search:disabled { cursor: progress; }
+.market-piece-alternative { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem .75rem; margin-top: 1rem; }
+.market-piece-alternative span { font-size: .88rem; color: var(--color-on-surface-variant); }
 .market-filter-trigger { gap: .5rem; color: var(--color-primary); border-color: var(--color-outline-variant); background: var(--color-surface-container-lowest); }
 .market-live-search:has(#market-filter-panel:popover-open) .market-filter-trigger,
 .market-filter-groups > div:has(.market-group-content:popover-open) > button { background: var(--color-surface-container); }

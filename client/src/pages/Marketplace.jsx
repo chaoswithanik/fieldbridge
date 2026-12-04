@@ -26,10 +26,11 @@ export default function Marketplace() {
   const [draft, setDraft] = useState(null);
   const [aiNotice, setAiNotice] = useState(null);
   const filterButton = useRef(null);
+  const aiButton = useRef(null);
   const timer = useRef(null);
   const composing = useRef(false);
   const applied = Object.fromEntries(marketFilterKeys.map(key => [key, params.get(key) || '']));
-  const form = draft?.query === query ? draft.values : applied;
+  const form = draft && (draft.query === query || draft.nextQuery === query) ? draft.values : applied;
   useEffect(() => () => clearTimeout(timer.current), [query]);
   const { data, loading, error, reload } = useMarketResource(
     `marketplace/listings${query ? `?${query}` : ''}`,
@@ -52,7 +53,7 @@ export default function Marketplace() {
     if (sort && sort !== 'newest' && (values.unit || !['quantity_desc', 'price_asc', 'price_desc'].includes(sort)) &&
         (fullAccess || !sort.startsWith('price_'))) next.set('sort', sort);
     if (next.toString() !== query) {
-      setDraft({ query: next.toString(), values });
+      setDraft({ query, nextQuery: next.toString(), values });
       setParams(next, { replace: true, preventScrollReset: true });
     }
   }
@@ -77,12 +78,20 @@ export default function Marketplace() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
   const fieldErrors = { ...error?.fields, ...rangeErrors(form) };
-  const activeKeys = marketFilterKeys.filter(key => applied[key]);
+  const activeKeys = marketFilterKeys.filter(key => applied[key] &&
+    !(key === 'unit' && (applied.minQuantity || applied.maxQuantity)));
   const activeFilters = activeKeys.length;
   const resultText = data ? `${bangla(data.total)}টি বিজ্ঞাপন পাওয়া গেছে` : loading ? 'ফসল খোঁজা হচ্ছে…' : 'ফলাফল দেখা যাচ্ছে না';
   const searchKey = JSON.stringify([query, user?.id, fullAccess]);
-  const canInterpret = !loading && !error && data?.total === 0 && Boolean(applied.q.trim()) &&
-    marketFilterKeys.every(key => form[key].trim() === applied[key]);
+  const resultsCurrent = !loading && !error && marketFilterKeys.every(key => form[key].trim() === applied[key]);
+  const canInterpret = resultsCurrent && data?.total === 0 && Boolean(applied.q.trim());
+  function pieceSearch() {
+    const next = new URLSearchParams(params);
+    next.set('unit', 'piece');
+    for (const key of ['minQuantity', 'maxQuantity', 'minPrice', 'maxPrice', 'page']) next.delete(key);
+    if (['quantity_desc', 'price_asc', 'price_desc'].includes(next.get('sort'))) next.delete('sort');
+    return '?' + next.toString();
+  }
   function aiMessage(message) {
     setAiNotice(message ? { key: searchKey, message } : null);
   }
@@ -102,7 +111,7 @@ export default function Marketplace() {
     const labels = { minQuantity: 'অন্তত', maxQuantity: 'সর্বোচ্চ', minPrice: 'দাম কমপক্ষে', maxPrice: 'দাম সর্বোচ্চ',
       harvestFrom: 'ফসল কাটা শুরু', harvestTo: 'ফসল কাটা শেষ', availableFrom: 'সরবরাহ শুরু', availableTo: 'সরবরাহ শেষ' };
     if (!labels[key]) return value;
-    const suffix = key.endsWith('Quantity') ? (unitLabels[applied.unit] || '') : key.endsWith('Price') ? 'টাকা' : '';
+    const suffix = key.endsWith('Quantity') ? (unitLabels[applied.unit] || '') : key.endsWith('Price') ? 'টাকা/' + unitLabels[applied.unit] : '';
     return [labels[key], bangla(value), suffix].filter(Boolean).join(' ');
   }
   const filterChips = activeFilters > 0 && <>
@@ -120,10 +129,15 @@ export default function Marketplace() {
           <div className="market-query"><Search size={18} aria-hidden="true" />
             <SuggestInput type="search" name="q" aria-label="ফসলের নাম" placeholder="ফসলের নাম দিয়ে খুঁজুন…" maxLength={100}
               choices={cropSuggestions(form.q)} onPick={q => update({ q })} autoComplete="off" value={form.q}
+              onEnter={e => {
+                if (composing.current || !aiButton.current || aiButton.current.disabled) return;
+                e.preventDefault();
+                aiButton.current.click();
+              }}
               onCompositionStart={() => { composing.current = true; clearTimeout(timer.current); }}
               onCompositionEnd={e => { composing.current = false; update({ q: e.currentTarget.value }, true); }}
               onChange={e => update({ q: e.target.value }, true)} />
-            {canInterpret && <MarketAiSearch key={searchKey} text={applied.q} onFilters={applyAiFilters} onMessage={aiMessage} />}
+            {canInterpret && <MarketAiSearch key={searchKey} buttonRef={aiButton} text={applied.q} onFilters={applyAiFilters} onMessage={aiMessage} />}
           </div>
           <button type="button" className="button market-filter-trigger" ref={filterButton} popoverTarget="market-filter-panel">
             <SlidersHorizontal size={16} /> ফিল্টার
@@ -194,6 +208,7 @@ export default function Marketplace() {
               <MarketCropCard
                 key={listing.id}
                 listing={listing}
+                searchUnit={applied.unit}
                 from={location.pathname + location.search}
               />
             ))}
@@ -230,7 +245,7 @@ export default function Marketplace() {
           </h2>
           <p role="status">
             {canInterpret && aiNotice?.key === searchKey ? aiNotice.message
-              : canInterpret ? 'চাইলে সার্চ বারের AI বোতামে চাপুন। আপনার বাক্য অনুযায়ী নতুন ফিল্টার দিয়ে খোঁজা হবে।'
+              : applied.q ? 'অন্য নামে খুঁজে দেখুন। AI বোতাম দেখা গেলে Enter চেপেও খুঁজতে পারেন।'
               : activeFilters ? 'অন্য নাম বা অবস্থান দিয়ে খুঁজুন, অথবা ফিল্টার মুছে আবার দেখুন।'
               : 'কৃষকের নতুন বিজ্ঞাপন প্রকাশ হলে এখানে দেখা যাবে।'}
           </p>
@@ -245,6 +260,12 @@ export default function Marketplace() {
               </button>
             )
           )}
+        </div>
+      )}
+      {resultsCurrent && data?.hasPieceAlternatives && (
+        <div className="market-piece-alternative">
+          <Link className="text-link" to={pieceSearch()}>{applied.q ? `পিসে দেওয়া ${applied.q}ও দেখুন` : 'পিসে দেওয়া বিজ্ঞাপনও দেখুন'}</Link>
+          <span>ওজন দেওয়া নেই বলে এগুলো আলাদা দেখানো হচ্ছে।</span>
         </div>
       )}
     </section>

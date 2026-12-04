@@ -13,7 +13,7 @@ export const cropCatalog = [
   crop('pumpkin', 'মিষ্টিকুমড়া', ['মিষ্টি কুমড়া', 'কুমড়া', 'pumpkin', 'kumra']),
   crop('cucumber', 'শসা', ['cucumber', 'shosha']),
   crop('radish', 'মূলা', ['মুলা', 'radish', 'mula']),
-  crop('corn', 'ভুট্টা', ['ভুট্টা শস্য', 'corn', 'maize', 'bhutta']),
+  crop('corn', 'ভুট্টা', ['ভুট্টা শস্য', 'corn', 'maize', 'bhutta', 'vutta']),
   crop('paddy', 'ধান', ['paddy', 'dhan'], [
     variety('aman', 'আমন ধান', ['aman paddy', 'aman dhan']),
     variety('boro', 'বোরো ধান', ['বোরোধান', 'boro paddy', 'boro dhan']),

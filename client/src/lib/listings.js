@@ -2,8 +2,8 @@ import { bangla, digits } from './registration.js';
 
 export const unitLabels = { kg: 'কেজি', ton: 'মেট্রিক টন', piece: 'পিস' };
 export const statusLabels = { active: 'চালু', inactive: 'সাময়িক বন্ধ', sold_out: 'বিক্রি শেষ' };
-export const formatAmount = (value) =>
-  new Intl.NumberFormat('bn-BD', { maximumFractionDigits: 3 }).format(Number(value));
+export const formatAmount = (value, maximumFractionDigits = 3) =>
+  new Intl.NumberFormat('bn-BD', { maximumFractionDigits }).format(Number(value));
 export const formatDate = (value) =>
   new Intl.DateTimeFormat('bn-BD', {
     day: 'numeric',
