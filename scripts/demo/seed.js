@@ -14,7 +14,7 @@ import { placeOrder, previewOrder, respondToOrder } from '../../src/services/ord
 import { confirmReplacement, previewReplacement } from '../../src/services/replacements.js';
 import { farmers, buyers, listings, demands, redPotatoLot, redPotatoDemand } from './fixtures.js';
 
-import { marketFarmers, marketBuyers, marketLots, marketDemands, fillMarketHistory } from './market.js';
+import { marketFarmers, marketBuyers, marketLots, marketDemands, fillMarketHistory, varyExistingMarketQuantities } from './market.js';
 
 const adminId = 'fbde0000-0000-4000-8000-000000000001';
 const email = (key) => `${key}@fieldbridge.example`;
@@ -125,7 +125,7 @@ async function createInventory(transaction, farms, files, lots = listings) {
       pricePerUnit: lot.price, status: lot.status, photoFilenames,
       harvestDate: day(-(i % 4)), availableDate: day(i % 3),
       district: farm.district, upazila: farm.upazila, farmAddress: farm.farmAddress,
-      description: `${farm.farm} থেকে বাছাই করা ${crop.cropName}। সংগ্রহের আগে সময় জানিয়ে দিন।`,
+      description: `${farm.farmName} থেকে বাছাই করা ${crop.cropName}। সংগ্রহের আগে সময় জানিয়ে দিন।`,
     }, { transaction });
     rows.set(lot.key, row);
   }
@@ -218,14 +218,34 @@ async function seed() {
           base = 'upgraded';
         } else base = 'missing-actors';
       }
-      if (!process.argv.includes('--market')) return { base };
       const marketVersion = 'six-district-market';
       const installed = await SeedVersion.findByPk(marketVersion, { transaction });
+      const quantitiesVersion = 'varied-market-quantities-v2';
+      if (installed && !await SeedVersion.findByPk(quantitiesVersion, { transaction })) {
+        await varyExistingMarketQuantities(transaction);
+        await SeedVersion.create({ name: quantitiesVersion }, { transaction });
+      }
+      const namesVersion = 'distinct-market-farmer-names';
+      if (installed && !await SeedVersion.findByPk(namesVersion, { transaction })) {
+        const oldNames = ['রুবিনা খাতুন', 'হারুন মিয়া', 'সাবিনা বেগম'];
+        for (const [i, farmer] of marketFarmers.entries()) {
+          const fullName = oldNames[i % oldNames.length];
+          if (farmer.name !== fullName) {
+            await models.User.update({ fullName: farmer.name }, {
+              where: { id: farmer.id, role: 'farmer', fullName }, transaction,
+            });
+          }
+        }
+        await SeedVersion.create({ name: namesVersion }, { transaction });
+      }
+      if (!process.argv.includes('--market')) return { base };
       if (!installed) {
         const { farms, businesses } = await createAccounts(transaction, admin, await demoPassword(), files, marketFarmers, marketBuyers);
         await createInventory(transaction, farms, files, marketLots);
         await createDemands(transaction, businesses, marketDemands);
         await SeedVersion.create({ name: marketVersion }, { transaction });
+        await SeedVersion.create({ name: quantitiesVersion }, { transaction });
+        await SeedVersion.create({ name: namesVersion }, { transaction });
       }
       const sales = await fillMarketHistory(transaction, SeedVersion);
       return { base, addedMarket: !installed, sales };

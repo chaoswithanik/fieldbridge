@@ -19,6 +19,20 @@ const labels = {
   excess: 'চাহিদার চেয়ে কিছু বেশি',
   partial: 'আংশিক চাহিদা পূরণ',
 };
+
+function supplyDescription(combination, unit) {
+  const amount = value => formatAmount(value) + ' ' + unit;
+  if (combination.fulfilment === 'exact') {
+    const stock = combination.listings.reduce((total, listing) => total + Math.round(Number(listing.quantity) * 1000), 0) / 1000;
+    if (stock > Number(combination.quantity))
+      return { title: 'পুরো চাহিদা মেটানো যাবে', badge: 'মজুত থেকে সরবরাহ',
+        note: 'মজুত ' + amount(stock) + ' · আপনার অর্ডারের জন্য ' + amount(combination.quantity) };
+    return { title: labels.exact, badge: 'পরিমাণে সঠিক মিল', note: 'এই সরবরাহের পুরো মজুত আপনার চাহিদার সমান।' };
+  }
+  return combination.fulfilment === 'excess'
+    ? { title: labels.excess, badge: '২০% সীমার মধ্যে', note: 'অতিরিক্ত ' + amount(combination.excessQuantity) }
+    : { title: labels.partial, badge: 'চাহিদার অন্তত ৮০%', note: 'আরও প্রয়োজন ' + amount(combination.shortageQuantity) };
+}
 function CollectiveContent() {
   const { id } = useParams(),
     location = useLocation(),
@@ -99,120 +113,107 @@ function CollectiveContent() {
       </div>
       {combinations.length ? (
         <div className="combination-list">
-          {combinations.map((combination, index) => (
-            <article className="combination-card" key={combination.id}>
-              <div className="combination-heading">
-                <h2>{labels[combination.fulfilment]}</h2>
-                <span className={`combination-badge combination-${combination.fulfilment}`}>
-                  {combination.fulfilment === 'exact'
-                    ? 'পরিমাণে সঠিক মিল'
-                    : combination.fulfilment === 'excess'
-                      ? '২০% সীমার মধ্যে'
-                      : 'চাহিদার অন্তত ৮০%'}
-                </span>
-              </div>
-              <dl className="combination-figures">
-                <div>
-                  <dt>মোট পরিমাণ</dt>
-                  <dd>
-                    {formatAmount(combination.quantity)} <span>{unit}</span>
-                  </dd>
+          {combinations.map((combination, index) => {
+            const supply = supplyDescription(combination, unit);
+            return (
+              <article className="combination-card" key={combination.id}>
+                <div className="combination-heading">
+                  <h2>{supply.title}</h2>
+                  <span className={`combination-badge combination-${combination.fulfilment}`}>
+                    {supply.badge}
+                  </span>
                 </div>
-                <div>
-                  <dt>মোট পণ্যমূল্য</dt>
-                  <dd>{money(combination.totalCost)}</dd>
+                <dl className="combination-figures">
+                  <div>
+                    <dt>প্রস্তাবিত পরিমাণ</dt>
+                    <dd>
+                      {formatAmount(combination.quantity)} <span>{unit}</span>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>মোট পণ্যমূল্য</dt>
+                    <dd>{money(combination.totalCost)}</dd>
+                  </div>
+                  <div>
+                    <dt>কৃষকের সংখ্যা</dt>
+                    <dd>
+                      {bangla(combination.farmerCount)} <span>জন</span>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>সব ফসল পাওয়া যাবে</dt>
+                    <dd className="combination-date">{formatDate(combination.availableDate)}</dd>
+                  </div>
+                </dl>
+                <div className="combination-notes">
+                  <p>{supply.note}</p>
+                  <p>
+                    সব ফসল কাটা হবে {formatDate(combination.harvestDate)} ·{' '}
+                    {combination.farmerCount === 1
+                      ? 'একজন কৃষকের অবস্থান'
+                      : combination.proximity.differentDistrictPairs
+                        ? 'একাধিক জেলার অবস্থান'
+                        : combination.proximity.sameDistrictPairs
+                          ? 'একই জেলার বিভিন্ন উপজেলা'
+                          : 'একই উপজেলার অবস্থান'}
+                  </p>
                 </div>
-                <div>
-                  <dt>কৃষকের সংখ্যা</dt>
-                  <dd>
-                    {bangla(combination.farmerCount)} <span>জন</span>
-                  </dd>
-                </div>
-                <div>
-                  <dt>সব ফসল পাওয়া যাবে</dt>
-                  <dd className="combination-date">{formatDate(combination.availableDate)}</dd>
-                </div>
-              </dl>
-              <div className="combination-notes">
-                <p>
-                  {combination.fulfilment === 'excess' ? (
-                    <>
-                      অতিরিক্ত {formatAmount(combination.excessQuantity)} {unit}
-                    </>
-                  ) : combination.fulfilment === 'partial' ? (
-                    <>
-                      আরও প্রয়োজন {formatAmount(combination.shortageQuantity)} {unit}
-                    </>
-                  ) : (
-                    'আপনার প্রয়োজনের পুরো পরিমাণ মিলেছে।'
-                  )}
-                </p>
-                <p>
-                  সব ফসল কাটা হবে {formatDate(combination.harvestDate)} ·{' '}
-                  {combination.farmerCount === 1
-                    ? 'একজন কৃষকের অবস্থান'
-                    : combination.proximity.differentDistrictPairs
-                      ? 'একাধিক জেলার অবস্থান'
-                      : combination.proximity.sameDistrictPairs
-                        ? 'একই জেলার বিভিন্ন উপজেলা'
-                        : 'একই উপজেলার অবস্থান'}
-                </p>
-              </div>
-              <details className="combination-members" open={index === 0}>
-                <summary>{bangla(combination.farmerCount)} জন কৃষকের সরবরাহ দেখুন</summary>
-                <div>
-                  {combination.listings.map((listing) => (
-                    <section
-                      className="combination-member"
-                      key={listing.id}
-                      aria-label={`${listing.farmer.fullName}-এর সরবরাহ`}
-                    >
-                      <div className="combination-member-top">
-                        <div>
-                          <h3>{listing.farmer.fullName}</h3>
-                          {listing.farmer.farmName && <p>{listing.farmer.farmName}</p>}
-                        </div>
-                        <a className="combination-phone" href={`tel:+88${listing.farmer.phone}`}>
-                          <Phone size={15} aria-hidden="true" />
-                          {bangla(listing.farmer.phone)}
-                        </a>
-                      </div>
-                      <p>
-                        <strong>
-                          {listing.varietyId && `${listing.cropName} · `}
-                          {formatAmount(listing.proposedQuantity)} {unit}
-                        </strong>{' '}
-                        · প্রতি {unit} {money(listing.pricePerUnit)} · উপমোট{' '}
-                        {money(listing.subtotal)}
-                      </p>
-                      <p>
-                        ফসল কাটা {formatDate(listing.harvestDate)} · সরবরাহ শুরু{' '}
-                        {formatDate(listing.availableDate)}
-                      </p>
-                      <p className="combination-address">
-                        <MapPin size={15} aria-hidden="true" />
-                        <span>
-                          {listing.farmer.farmAddress} · {listing.upazila}, {listing.district}
-                        </span>
-                      </p>
-                      <Link
-                        className="text-link"
-                        to={`/marketplace/${listing.id}`}
-                        state={{ from }}
+                <details className="combination-members" open={index === 0}>
+                  <summary>{bangla(combination.farmerCount)} জন কৃষকের সরবরাহ দেখুন</summary>
+                  <div>
+                    {combination.listings.map((listing) => (
+                      <section
+                        className="combination-member"
+                        key={listing.id}
+                        aria-label={`${listing.farmer.fullName}-এর সরবরাহ`}
                       >
-                        ফসলের বিস্তারিত দেখুন
-                      </Link>
-                    </section>
-                  ))}
-                </div>
-              </details>
-              <OrderButton
-                requirement={requirement}
-                listingIds={combination.listings.map((listing) => listing.id)}
-                collective
-              />
-            </article>
-          ))}
+                        <div className="combination-member-top">
+                          <div>
+                            <h3>{listing.farmer.fullName}</h3>
+                            {listing.farmer.farmName && <p>{listing.farmer.farmName}</p>}
+                          </div>
+                          <a className="combination-phone" href={`tel:+88${listing.farmer.phone}`}>
+                            <Phone size={15} aria-hidden="true" />
+                            {bangla(listing.farmer.phone)}
+                          </a>
+                        </div>
+                        <p>
+                          <strong>
+                            {listing.varietyId && `${listing.cropName} · `}
+                            {formatAmount(listing.proposedQuantity)} {unit}
+                          </strong>{' '}
+                          · প্রতি {unit} {money(listing.pricePerUnit)} · উপমোট{' '}
+                          {money(listing.subtotal)}
+                        </p>
+                        <p>
+                          ফসল কাটা {formatDate(listing.harvestDate)} · সরবরাহ শুরু{' '}
+                          {formatDate(listing.availableDate)}
+                        </p>
+                        <p className="combination-address">
+                          <MapPin size={15} aria-hidden="true" />
+                          <span>
+                            {listing.farmer.farmAddress} · {listing.upazila}, {listing.district}
+                          </span>
+                        </p>
+                        <Link
+                          className="text-link"
+                          to={`/marketplace/${listing.id}`}
+                          state={{ from }}
+                        >
+                          ফসলের বিস্তারিত দেখুন
+                        </Link>
+                      </section>
+                    ))}
+                  </div>
+                </details>
+                <OrderButton
+                  requirement={requirement}
+                  listingIds={combination.listings.map((listing) => listing.id)}
+                  collective
+                />
+              </article>
+            );
+          })}
         </div>
       ) : (
         <div className="listing-empty">

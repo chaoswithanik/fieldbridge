@@ -1,7 +1,7 @@
 // These synthetic accounts and historical sales are independent of the basic
 // order walkthrough. Real accounts and the farmer's current stock are never
 // used to manufacture past sales.
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { Op } from 'sequelize';
 import { models } from '../../src/models/index.js';
 import { cropSelection } from '../../shared/crop-catalog.js';
@@ -10,12 +10,19 @@ import { districts, findPlace } from '../../shared/geography/index.js';
 const regions = ['Rangpur', 'Bogura', 'Rajshahi', 'Dinajpur', 'Jashore', 'Cumilla']
   .map(name => findPlace(districts, name));
 const products = [
-  { crop: 'potato', variety: 'red', price: 28 }, { crop: 'tomato', price: 44 },
-  { crop: 'carrot', price: 52 }, { crop: 'cucumber', price: 34 },
-  { crop: 'radish', price: 23 }, { crop: 'pumpkin', price: 85, piece: true },
-  { crop: 'corn', price: 12, piece: true },
+  { crop: 'potato', variety: 'red', price: 28, lotSize: 110 }, { crop: 'tomato', price: 44, lotSize: 65 },
+  { crop: 'carrot', price: 52, lotSize: 75 }, { crop: 'cucumber', price: 34, lotSize: 80 },
+  { crop: 'radish', price: 23, lotSize: 85 }, { crop: 'pumpkin', price: 85, piece: true, lotSize: 45 },
+  { crop: 'corn', price: 12, piece: true, lotSize: 140 },
 ];
-const names = ['রুবিনা খাতুন', 'হারুন মিয়া', 'সাবিনা বেগম'];
+const namesByRegion = [
+  ['রুবিনা খাতুন', 'হারুন মিয়া', 'সাবিনা বেগম'],
+  ['আবদুল করিম', 'বীণা রায়', 'মনোয়ারা খাতুন'],
+  ['সেলিম রেজা', 'পারভীন আক্তার', 'অনিল সরকার'],
+  ['প্রতিমা রানী', 'আব্দুল মালেক', 'নাজমা বেগম'],
+  ['নিতাই দাস', 'শাহানা পারভীন', 'মিজানুর রহমান'],
+  ['আসমা আক্তার', 'মোস্তফা কামাল', 'সুমন চন্দ্র পাল'],
+];
 const bangla = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
 const dayMs = 86400000;
 const dateInDhaka = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' });
@@ -27,7 +34,7 @@ function identity(slot) {
   };
 }
 
-export const marketFarmers = regions.flatMap((region, r) => names.map((name, f) => {
+export const marketFarmers = regions.flatMap((region, r) => namesByRegion[r].map((name, f) => {
   const i = r * 3 + f;
   return { ...identity(101 + i), key: 'market-farmer' + (i + 1), name, district: region.bn,
     upazila: region.upazilas[f].bn, farm: region.bn + ' নমুনা খামার ' + bangla(f + 1), village: 'বাজারপাড়া' };
@@ -41,15 +48,48 @@ export const marketLots = marketFarmers.flatMap((farmer, i) => products.map((p, 
   const region = Math.floor(i / 3);
   const unit = p.piece ? 'piece' : i % 3 === 2 ? 'ton' : 'kg';
   const scale = unit === 'ton' ? 1000 : 1;
+  // Most growers offer a small lot; a few bring a bulk harvest.
+  const harvest = randomInt(0, 5) === 0 ? randomInt(130, 301) : randomInt(25, 111);
   return { key: farmer.key + '-' + p.crop, farmer: farmer.key, crop: p.crop, variety: p.variety, unit,
-    quantity: (120 + region * 24 + (i % 3) * 17 + j * 11) / scale,
+    quantity: Math.round(p.lotSize * harvest / 100) / scale,
+    previousQuantity: (120 + region * 24 + (i % 3) * 17 + j * 11) / scale,
     price: (p.price + region + (i % 3) - 1) * scale, status: 'active' };
 }));
 export const marketDemands = marketBuyers.flatMap((buyer, i) => products.map((p, j) => ({
   key: buyer.key + '-' + p.crop, buyer: buyer.key, crop: p.crop, variety: p.variety,
-  quantity: 80 + i * 19 + j * 8, unit: p.piece ? 'piece' : 'kg', status: 'active',
+  quantity: randomInt(Math.ceil(p.lotSize * 0.7), p.lotSize * 5 + 1),
+  previousQuantity: 80 + i * 19 + j * 8, unit: p.piece ? 'piece' : 'kg', status: 'active',
   instructions: 'বাছাই করা ফসল বাজারে সরবরাহ করুন।',
 })));
+
+// Original market rows predate fixture IDs. Match their original values and skip
+// ambiguous, edited, or committed stock and requirements.
+export async function varyExistingMarketQuantities(transaction) {
+  for (const lot of marketLots) {
+    const farmer = marketFarmers.find(f => f.key === lot.farmer);
+    const crop = cropSelection(lot.crop, lot.variety);
+    const descriptionSuffix = ' থেকে বাছাই করা ' + crop.cropName + '। সংগ্রহের আগে সময় জানিয়ে দিন।';
+    const description = farmer.farm + descriptionSuffix;
+    const rows = await models.CropListing.findAll({ where: {
+      farmerId: farmer.id, ...crop, unit: lot.unit, pricePerUnit: lot.price,
+      quantity: lot.previousQuantity, version: 1, reservedQuantity: 0, status: 'active', hiddenByAdmin: false,
+      description: [description, 'undefined' + descriptionSuffix],
+    }, limit: 2, transaction, lock: transaction.LOCK.UPDATE });
+    if (rows.length === 1)
+      await rows[0].update({ description, quantity: lot.quantity, version: 2 }, { transaction });
+  }
+  for (const demand of marketDemands) {
+    const buyer = marketBuyers.find(b => b.key === demand.buyer);
+    const rows = await models.PurchaseRequirement.findAll({ where: {
+      buyerId: buyer.id, ...cropSelection(demand.crop, demand.variety), unit: demand.unit,
+      quantity: demand.previousQuantity, version: 1, editCount: 0, status: 'active',
+      instructions: demand.instructions, deliveryAddress: buyer.address,
+    }, limit: 2, transaction, lock: transaction.LOCK.UPDATE });
+    if (rows.length !== 1 || Number(rows[0].quantity) === demand.quantity) continue;
+    if (!await models.Order.count({ where: { requirementId: rows[0].id }, transaction }))
+      await rows[0].update({ quantity: demand.quantity, version: 2 }, { transaction });
+  }
+}
 
 async function recordSalesDay(transaction, completedAt) {
   const day = Math.floor(completedAt.getTime() / dayMs);
