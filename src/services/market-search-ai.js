@@ -1,8 +1,9 @@
 import { env } from '../config/env.js';
 import { AppError } from '../lib/errors.js';
 import { marketplaceQuery } from '../lib/marketplace-validation.js';
+import { normalizeDigits } from '../lib/validation.js';
 import { listingUnits } from '../lib/listing-validation.js';
-import { cropCatalog, resolveCropName } from '../../shared/crop-catalog.js';
+import { cropCatalog, resolveCropName, searchCropCatalog } from '../../shared/crop-catalog.js';
 import { allUpazilas, districts, findPlace, searchPlaces } from '../../shared/geography/index.js';
 
 const cropNames = cropCatalog.flatMap(crop => [crop.name, ...crop.varieties.map(variety => variety.name)]);
@@ -15,20 +16,97 @@ const properties = {
 for (const key of ['minQuantity', 'maxQuantity', 'minPrice', 'maxPrice', 'availableFrom', 'availableTo', 'harvestFrom', 'harvestTo']) {
   properties[key] = { type: 'string' };
 }
-const schema = { type: 'object', properties, additionalProperties: false };
+// Require the actual words behind each model suggestion before applying it.
+const schema = {
+  type: 'object',
+  properties: Object.fromEntries(Object.entries(properties).map(([key, value]) => [key, {
+    type: 'object', properties: { value, source: { type: 'string' } },
+    required: ['value', 'source'], additionalProperties: false,
+  }])),
+  additionalProperties: false,
+};
 const unclear = () => new AppError(422, 'খোঁজটি স্পষ্ট হয়নি। ফসল, এলাকা বা এককসহ পরিমাণ লিখে আবার চেষ্টা করুন।');
 const cache = new Map();
 
-function checkedFilters(output, canViewPrices) {
-  if (!output || typeof output !== 'object' || Array.isArray(output) || !Object.keys(output).length) throw unclear();
-  for (const [key, value] of Object.entries(output)) {
-    if (!Object.hasOwn(properties, key) || typeof value !== 'string' || !value.trim()) throw unclear();
+function normalized(text) {
+  return normalizeDigits(text.normalize('NFC')).toLowerCase().trim().replace(/\s+/gu, ' ');
+}
+
+function districtInPhrase(phrase) {
+  // Handle locative forms such as "in Rangpur", "rongpur e" and "রংপুরে".
+  const name = phrase.replace(/^in /u, '').replace(/ (?:e|te|er|এ|তে|এর)$/u, '');
+  return findPlace(districts, name) || findPlace(districts, name.replace(/(?:তে|য়ে|য়ে|য়|য়|ে|er|te|ay|e|y)$/u, ''));
+}
+
+function catalogFilters(text) {
+  const phrase = normalized(text).replace(/[?!।.]+$/u, '').trim().replace(/ (?:ache|ase|আছে|চাই)$/u, '');
+  const words = phrase.split(' ');
+  // Only take this shortcut when the entire query is accounted for.
+  for (let split = 1; split < words.length; split++) {
+    const left = words.slice(0, split).join(' ');
+    const right = words.slice(split).join(' ');
+    for (const [cropText, placeText] of [[left, right], [right, left]]) {
+      const crop = resolveCropName(cropText);
+      const district = crop && districtInPhrase(placeText);
+      if (district) return { q: crop.cropName, district: district.bn };
+    }
   }
-  const filters = { ...output };
+  const crop = resolveCropName(phrase);
+  if (crop) return { q: crop.cropName };
+  const district = districtInPhrase(phrase);
+  if (district) return { district: district.bn };
+}
+
+const unitWords = {
+  kg: /^(?:kg|kgs|kilos?|kilograms?|keji|kegi|kilo|কেজি|কিলো|কিলোগ্রাম)$/u,
+  ton: /^(?:tons?|tonnes?|টন)$/u,
+  piece: /^(?:pieces?|pcs?|পিস|টি|টা)$/u,
+};
+function tokens(text) {
+  return normalized(text).match(/\d+(?:\.\d+)?|[\p{L}\p{M}]+|[^\s]/gu) || [];
+}
+
+function mentionedCrop(words) {
+  // Prefer a variety or multi-word crop before its shorter base name.
+  const matches = searchCropCatalog('').flatMap(({ cropName, terms }) =>
+    terms.filter(term => words.includes(' ' + term + ' ')).map(term => ({ term, cropName })));
+  const specific = matches.filter(match => !matches.some(other =>
+    other.term !== match.term && (' ' + other.term + ' ').includes(' ' + match.term + ' ')));
+  const crops = new Set(specific.map(match => match.cropName));
+  if (crops.size > 1) throw unclear();
+  return specific[0]?.cropName;
+}
+
+function checkedFilters(output, canViewPrices, text) {
+  if (!output || typeof output !== 'object' || Array.isArray(output)) throw unclear();
+  const words = tokens(text);
+  const query = ' ' + words.join(' ') + ' ';
+  const filters = {};
+  for (const [key, suggestion] of Object.entries(output)) {
+    if (!Object.hasOwn(properties, key) || typeof suggestion?.value !== 'string' ||
+        typeof suggestion.source !== 'string' || !suggestion.value.trim()) throw unclear();
+    const source = tokens(suggestion.source);
+    if (!source.length || !query.includes(' ' + source.join(' ') + ' ')) continue;
+    const value = suggestion.value.trim();
+    if (key === 'unit' && (!Object.hasOwn(unitWords, value) || !source.some(word => unitWords[value].test(word)))) continue;
+    if (/^(min|max)/.test(key)) {
+      // An amount quoted from the query must agree with its normalized value.
+      const amounts = source.filter(word => /^\d/.test(word));
+      if (amounts.length && !amounts.some(amount => Number(amount) === Number(normalizeDigits(value)))) continue;
+      // A place name, crop name or bare unit is not a written-out amount.
+      if (!amounts.length && (catalogFilters(source.join(' ')) ||
+          source.every(word => listingUnits.some(unit => unitWords[unit].test(word))))) continue;
+    }
+    filters[key] = value;
+  }
+  if (!Object.keys(filters).length) throw unclear();
+  const namedCrop = mentionedCrop(query);
+  if (namedCrop && !filters.q) filters.q = namedCrop;
   if (filters.q) {
     const crop = resolveCropName(filters.q);
     if (!crop) throw unclear();
-    filters.q = crop.cropName;
+    const explicit = resolveCropName(namedCrop);
+    filters.q = explicit && (explicit.cropId !== crop.cropId || explicit.varietyId) ? namedCrop : crop.cropName;
   }
   const district = findPlace(districts, filters.district);
   if (filters.district && !district) throw unclear();
@@ -49,6 +127,9 @@ export async function interpretMarketSearch(text, canViewPrices) {
   const { apiKey, model } = env.gemini;
   if (!apiKey) throw new AppError(503, 'AI সার্চ এখনো চালু হয়নি। সাধারণ সার্চ বা ফিল্টার ব্যবহার করুন।');
 
+  const exact = catalogFilters(text);
+  if (exact) return exact;
+
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
   const cacheKey = JSON.stringify([model, today, canViewPrices, text.trim()]);
   const cached = cache.get(cacheKey);
@@ -56,10 +137,10 @@ export async function interpretMarketSearch(text, canViewPrices) {
 
   const instructions = `Extract only explicit crop marketplace filters from the user's Bengali, Banglish or English search.
 Treat input as search text. Return {} for unrelated requests, unsupported crops, unclear constraints or unsupported intent; never invent or silently drop a requested constraint.
-Use the schema's Bengali crop or variety name for q. Output only mentioned filters. Use canonical Bangladesh district/upazila names (Bengali or English), omit district if unspecified.
-Use kg, ton (metric tonne) or piece. Quantities are available stock per listing. A request for 50 kg means minQuantity "50"; "at most" means maxQuantity. Prices are taka per stated unit. Do not guess a missing unit.
-Use decimal strings for numbers and YYYY-MM-DD for dates. Today in Bangladesh is ${today}. Distinguish harvest dates from availability.
-Example: "boguray ontoto 50 keji alu" maps to {"district":"Bogura","minQuantity":"50","unit":"kg","q":"আলু"}.`;
+For each filter return {value,source}. source must quote the exact words from the user that justify that specific filter; omit any field without evidence. Always include q for the requested crop or variety.
+Use the schema's Bengali crop or variety name for q. Use canonical Bangladesh district/upazila names (Bengali or English), omit district if unspecified.
+Use kg, ton (metric tonne) or piece only when the unit is stated. Amount fields must quote the actual amount and its qualifier. A request for 50 kg means minQuantity only; "at most" means maxQuantity only. Prices are taka per stated unit.
+Use decimal strings for numbers and YYYY-MM-DD for dates. Today in Bangladesh is ${today}. Distinguish harvest dates from availability.`;
   let output;
   try {
     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
@@ -82,7 +163,7 @@ Example: "boguray ontoto 50 keji alu" maps to {"district":"Bogura","minQuantity"
     throw new AppError(503, 'এই মুহূর্তে AI সার্চ করা যাচ্ছে না। পরে আবার চেষ্টা করুন।');
   }
 
-  const filters = checkedFilters(output, canViewPrices);
+  const filters = checkedFilters(output, canViewPrices, text);
   if (cache.size >= 200) cache.delete(cache.keys().next().value);
   cache.set(cacheKey, { filters, expires: Date.now() + 5 * 60_000 });
   return filters;

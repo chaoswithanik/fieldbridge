@@ -11,8 +11,20 @@ function stubGemini(t, filters) {
   }));
 }
 
+test('a named crop and district resolve exactly without model-supplied defaults', async t => {
+  const fetch = stubGemini(t, {});
+  for (const text of ['rongpur e alu', 'RANGPUR e Alu ache?', 'রংপুরে আলু', 'potato in Rangpur']) {
+    assert.deepEqual(await interpretMarketSearch(text, false), { q: 'আলু', district: 'রংপুর' });
+  }
+  assert.deepEqual(await interpretMarketSearch('লাল আলু রংপুরে', true), { q: 'লাল আলু', district: 'রংপুর' });
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
 test('normalizes a Banglish request and caches the validated filters', async t => {
-  const fetch = stubGemini(t, { q: 'আলু', district: 'Bogra', unit: 'kg', minQuantity: '৫০' });
+  const fetch = stubGemini(t, {
+    q: { value: 'আলু', source: 'alu' }, district: { value: 'Bogra', source: 'boguray' },
+    unit: { value: 'kg', source: 'keji' }, minQuantity: { value: '৫০', source: 'ontoto 50' },
+  });
   const text = 'boguray ontoto 50 keji alu';
   const expected = { q: 'আলু', district: 'বগুড়া', unit: 'kg', minQuantity: '50' };
   assert.deepEqual(await interpretMarketSearch(text, false), expected);
@@ -25,19 +37,45 @@ test('normalizes a Banglish request and caches the validated filters', async t =
 });
 
 test('price queries keep marketplace access restrictions even after an authorized cache hit', async t => {
-  stubGemini(t, { q: 'আলু', unit: 'kg', maxPrice: '40' });
+  stubGemini(t, { q: { value: 'আলু', source: 'আলু' }, unit: { value: 'kg', source: 'কেজি' },
+    maxPrice: { value: '40', source: 'সর্বোচ্চ ৪০ টাকায়' } });
   const query = 'আলু কেজি সর্বোচ্চ ৪০ টাকায়';
   assert.equal((await interpretMarketSearch(query, true)).maxPrice, '40');
   await assert.rejects(interpretMarketSearch(query, false), { status: 403 });
 });
 
 test('rejects unsupported, ambiguous and invalid filters without broadening the search', async t => {
-  for (const filters of [{}, { page: '2' }, { q: 'unknown' }, { district: 'unknown' },
-    { upazila: 'Shibganj' }, { minQuantity: '2' }, { unit: 'kg', minQuantity: '5', maxQuantity: '1' }]) {
-    const stub = stubGemini(t, filters);
-    await assert.rejects(interpretMarketSearch('অস্পষ্ট খোঁজ', false), { status: 422 });
+  for (const [text, filters] of [
+    ['অস্পষ্ট খোঁজ', {}], ['page 2', { page: '2' }], ['ফসল unknown', { q: 'unknown' }],
+    ['from unknown', { district: 'unknown' }], ['in Shibganj', { upazila: 'Shibganj' }],
+    ['at least 2', { minQuantity: '2' }], ['kg 5 to 1', { unit: 'kg', minQuantity: '5', maxQuantity: '1' }],
+  ]) {
+    const output = Object.fromEntries(Object.entries(filters).map(([key, value]) => [key, { value, source: value }]));
+    const stub = stubGemini(t, output);
+    await assert.rejects(interpretMarketSearch(text, false), { status: 422 });
     stub.mock.restore();
   }
+});
+
+test('recovers an omitted crop and drops made-up limits from a model response', async t => {
+  stubGemini(t, {
+    district: { value: 'Rangpur', source: 'rongpur' },
+    unit: { value: 'kg', source: 'alu' },
+    minQuantity: { value: '50', source: 'alu' },
+    maxQuantity: { value: '100', source: '100 keji' },
+    availableFrom: { value: '2026-12-04', source: 'আগামীকাল' },
+  });
+  assert.deepEqual(await interpretMarketSearch('rongpur er alu kothay pabo', true), { district: 'রংপুর', q: 'আলু' });
+});
+
+test('keeps the stated minimum without accepting an invented upper bound', async t => {
+  stubGemini(t, {
+    q: { value: 'টমেটো', source: 'aloo' },
+    unit: { value: 'kg', source: 'kg' },
+    minQuantity: { value: '50', source: '50kg' },
+    maxQuantity: { value: '100', source: '50kg' },
+  });
+  assert.deepEqual(await interpretMarketSearch('at least 50kg aloo', false), { q: 'আলু', unit: 'kg', minQuantity: '50' });
 });
 
 test('invalid text and a missing key do not call the provider', async t => {

@@ -16,7 +16,7 @@ import MarketCropCard from '../components/MarketCropCard.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { bangla } from '../lib/registration.js';
 import { unitLabels } from '../lib/listings.js';
-import { marketFilterKeys, useMarketResource } from '../lib/marketplace.js';
+import { emptyMarketFilters, marketFilterKeys, useMarketResource } from '../lib/marketplace.js';
 
 export default function Marketplace() {
   const { user } = useAuth();
@@ -87,17 +87,13 @@ export default function Marketplace() {
     setAiNotice(message ? { key: searchKey, message } : null);
   }
   function applyAiFilters(filters) {
-    const values = { ...form, q: '' };
-    if (filters.district && filters.district !== form.district) values.upazila = '';
-    if (filters.unit && filters.unit !== form.unit)
-      Object.assign(values, { minQuantity: '', maxQuantity: '', minPrice: '', maxPrice: '' });
-    Object.assign(values, filters);
-    const issue = Object.values(rangeErrors(values))[0];
-    if (issue) return aiMessage(issue + ' নির্বাচিত ফিল্টারগুলো দেখুন।');
+    // The AI button runs the sentence as a new search. Previous bounds may
+    // be the reason the ordinary search returned no results in the first place.
+    const values = { ...emptyMarketFilters, ...filters };
     if (marketFilterKeys.every(key => values[key].trim() === applied[key]))
       return aiMessage('এই ফিল্টার দিয়েই খোঁজা হয়েছে। এলাকা বা পরিমাণ বদলে দেখতে পারেন।');
     setAiNotice(null);
-    commit(values);
+    commit(values, null);
   }
   function chipLabel(key) {
     const value = applied[key];
@@ -234,7 +230,7 @@ export default function Marketplace() {
           </h2>
           <p role="status">
             {canInterpret && aiNotice?.key === searchKey ? aiNotice.message
-              : canInterpret ? 'চাইলে সার্চ বারের AI বোতামে চাপুন। Gemini আপনার লেখা থেকে ফিল্টার বেছে নেবে।'
+              : canInterpret ? 'চাইলে সার্চ বারের AI বোতামে চাপুন। আপনার বাক্য অনুযায়ী নতুন ফিল্টার দিয়ে খোঁজা হবে।'
               : activeFilters ? 'অন্য নাম বা অবস্থান দিয়ে খুঁজুন, অথবা ফিল্টার মুছে আবার দেখুন।'
               : 'কৃষকের নতুন বিজ্ঞাপন প্রকাশ হলে এখানে দেখা যাবে।'}
           </p>

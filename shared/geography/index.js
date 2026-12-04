@@ -3,6 +3,7 @@ import data from './bangladesh.json' with { type: 'json' };
 // Keep familiar spellings searchable, including names already used by demo farmers.
 const alternateNames = {
   Bogura: ['Bogra'],
+  Rangpur: ['Rongpur'],
   Comilla: ['Cumilla'],
   Chattogram: ['Chittagong'],
   Barisal: ['Barishal'],
