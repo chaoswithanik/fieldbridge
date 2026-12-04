@@ -1,22 +1,79 @@
-const cropRows = [
-  { x: 20, y: 173, scale: 0.58, spacing: 22, count: 9 },
-  { x: -4, y: 200, scale: 0.76, spacing: 28, count: 7 },
-  { x: -14, y: 230, scale: 0.95, spacing: 35, count: 6 },
-  { x: 7, y: 290, scale: 1.28, spacing: 44, count: 4 },
+const loadingPoint = { x: 247, y: 234 };
+const fields = [
+  {
+    soil: '#839e57', outline: 'M-8 147 187 138 165 172-8 190Z',
+    rows: [[18, 158, .52, 6], [6, 178, .66, 6]],
+    pickup: [166, 164], bend: [203, 181], slot: -18,
+  },
+  {
+    soil: '#78955e', outline: 'M-8 199 151 180 177 215-8 244Z',
+    rows: [[13, 207, .64, 5], [0, 230, .74, 6]],
+    pickup: [163, 204], bend: [209, 207], slot: 0,
+  },
+  {
+    soil: '#a2a953', outline: 'M-8 258 171 225 207 276 9 327H-8Z',
+    rows: [[9, 273, .82, 6], [1, 306, .95, 6]],
+    pickup: [182, 263], bend: [213, 254], slot: 18,
+  },
 ];
 
-function Crops() {
-  return cropRows.map(({ x, y, scale, spacing, count }) => (
-    <g key={y}>
-      {Array.from({ length: count }, (_, i) => (
-        <g key={i} transform={`translate(${x + i * spacing} ${y - i * 1.8}) scale(${scale})`}>
-          <g className="about-stalk" style={{ animationDelay: `${-i * 0.31}s` }}>
-            <use href="#about-rice" />
-          </g>
+function Fields() {
+  return fields.map(({ soil, outline, rows, pickup, bend }) => (
+    <g key={soil}>
+      <path d={outline} fill={soil} stroke="#c7c181" strokeWidth="3" strokeLinejoin="round" />
+      <path d={`M${pickup} L${bend} L${loadingPoint.x},${loadingPoint.y}`}
+        fill="none" stroke="#ddc794" strokeWidth="9" strokeLinejoin="round" strokeLinecap="round" />
+      {rows.map(([x, y, scale, count]) => (
+        <g key={y}>
+          <path d={`M${x - 15} ${y + 2} l${count * 24} -17`} stroke="#557448" strokeWidth="3" strokeLinecap="round" />
+          {Array.from({ length: count }, (_, i) => (
+            <g key={i} transform={`translate(${x + i * 24} ${y - i * 3}) scale(${scale})`}>
+              <g className="about-stalk" style={{ animationDelay: `${(x + i * 24 + y / 3) / 150 - 4}s` }}>
+                <use href="#about-tomato-plant" />
+              </g>
+            </g>
+          ))}
         </g>
       ))}
     </g>
   ));
+}
+
+function Birds() {
+  return (
+    <g className="about-flock" fill="none" stroke="#496b59" strokeWidth="2.2" strokeLinecap="round">
+      {[[0, 0, 1], [-28, -10, .8], [-43, 4, .68]].map(([x, y, scale], i) => (
+        <g key={x} transform={`translate(${x} ${y}) scale(${scale})`}>
+          <path className="about-wings" style={{ animationDelay: `${-i * .45}s` }} d="M-10-4Q-4-5 0 1Q4-6 10-7" />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+function HarvestCart() {
+  return (
+    <g className="about-produce-cart" style={{ '--parked': `translate(${loadingPoint.x}px, ${loadingPoint.y}px)` }}>
+      <path d="M-29-12h55l8-7" fill="none" stroke="#53452e" strokeWidth="3" strokeLinecap="round" />
+      <path d="M-30-13h57l-3 6h-50Z" fill="#ab773e" stroke="#674d30" strokeWidth="2" />
+      {[-20, 18].map(x => (
+        <g key={x} transform={`translate(${x} -4)`}>
+          <circle r="4.5" fill="#354b3f" />
+          <path className="about-spokes" d="M-3 0h6M0-3v6" stroke="#edcc95" strokeWidth="1.4" />
+        </g>
+      ))}
+      {fields.map(({ pickup, bend, slot }) => (
+        <g key={slot} className="about-harvest" style={{
+          '--pickup': `translate(${pickup[0] - loadingPoint.x}px, ${pickup[1] - loadingPoint.y}px)`,
+          '--bend': `translate(${bend[0] - loadingPoint.x}px, ${bend[1] - loadingPoint.y}px)`,
+          '--loaded': `translate(${slot}px, -13px)`,
+          '--unloaded': `translate(${slot + 24}px, -40px)`,
+        }}>
+          <use href="#about-tomato-crate" />
+        </g>
+      ))}
+    </g>
+  );
 }
 
 function MarketStall() {
@@ -58,7 +115,7 @@ export default function FieldIllustration() {
   return (
     <figure className="about-landscape">
       <svg viewBox="0 0 680 320" role="img" aria-labelledby="about-landscape-title">
-        <title id="about-landscape-title">ফসলের মাঠ থেকে সবজির গাড়ি খালের ওপর সোনালি সেতু পেরিয়ে হাটে যাচ্ছে</title>
+        <title id="about-landscape-title">তিনটি ক্ষেতের টমেটো এক গাড়িতে জমা হচ্ছে। গাড়িটি সোনালি সেতু পেরিয়ে ফসল নিয়ে হাটে পৌঁছাচ্ছে।</title>
         <defs>
           <linearGradient id="about-sky" x2="0" y2="1" gradientUnits="objectBoundingBox">
             <stop stopColor="#b9d9cc" /><stop offset="1" stopColor="#ffebbf" />
@@ -66,39 +123,37 @@ export default function FieldIllustration() {
           <linearGradient id="about-water" x2="0" y2="1">
             <stop stopColor="#94c9b5" /><stop offset="1" stopColor="#488a86" />
           </linearGradient>
-          <g id="about-rice">
-            <path d="M0 0q-1-17 8-28M0 0q-11-8-14-19Q-3-15 0-4m1 2q2-15 13-18Q11-8 1-2" fill="#32653d" stroke="#32653d" strokeWidth="1.6" />
-            <path d="M6-23q0-10 7-11 8 2 6 11-3-5-7-6-3 5-6 6" fill="#eebd5e" />
+          <g id="about-tomato-plant">
+            <path d="M0 0q1-15-2-24" fill="none" stroke="#3e6242" strokeWidth="2.8" />
+            <path d="M0-5q-12 0-15-12Q-3-18 0-5Zm0-7q0-12 13-14-1 11-13 14Zm-1-6q-10 0-12-10 10 1 12 10Z" fill="#326641" />
+            <circle cx="-6" cy="-13" r="4.1" fill="#d96c45" /><circle cx="4" cy="-9" r="4.5" fill="#ed8750" />
+          </g>
+          <g id="about-tomato-crate">
+            <g fill="#d86640" stroke="#a74c31" strokeWidth=".8">
+              <circle cx="-5" cy="-9" r="4" /><circle cx="1" cy="-12" r="4" /><circle cx="6" cy="-9" r="4" />
+            </g>
+            <path d="M-9-9H9L7 0H-7Z" fill="#edbf76" stroke="#704e32" strokeWidth="1.6" />
+            <path d="M-6-5H6" stroke="#a57843" strokeWidth="1.5" />
           </g>
         </defs>
         <rect width="680" height="179" fill="url(#about-sky)" />
         <circle cx="406" cy="66" r="29" fill="#ffdf97" />
         <path d="M0 115q49-27 92-10t83 4q61-35 112-10t95 5q56-26 103-7t100-1q63-25 95-12v69H0Z" fill="#91b395" />
         <path d="M0 134q89-40 165-13t145-2q71-22 141 2t129-7q64-26 100-11v61H0Z" fill="#74997c" />
-        <g fill="none" stroke="#527965" strokeWidth="2" strokeLinecap="round">
-          <path d="M219 62q5-2 10 3 3-6 9-6m10-9q4-1 7 2 3-4 7-4" />
-        </g>
+        <Birds />
 
         <rect y="135" width="680" height="185" fill="#9db166" />
-        <path d="M358 135q-57 18-27 38 31 22 13 36-28 21-100 47-56 22-64 64h269q-57-31-35-56 26-37 10-56-12-16-50-30-50-20-2-43Z" fill="url(#about-water)" />
+        <path d="M358 135q-39 19-18 38 25 23-2 48-29 24-48 47-17 18-42 52h201q-57-31-35-56 26-37 10-56-12-16-50-30-50-20-2-43Z" fill="url(#about-water)" />
         <g fill="none" stroke="#c4e0c6" strokeWidth="2" strokeLinecap="round" opacity=".77">
-          <path d="M285 270h32m9 0h9m-86 21h32m76-7h23m-62 22h42m18-55h12m-49-83h10" />
+          <path d="M302 270h28m8 0h8m-64 21h26m38-7h23m-60 22h42m18-55h12m-39-83h10" />
         </g>
-        <path d="M0 153q112 0 260-16-141 29-260 27Zm0 41q114-22 239-31-132 21-239 45Zm0 49q102-36 219-53-99 23-219 69Zm0 73q112-56 186-74-86 36-141 78H0Z" fill="#64864e" />
-        <path d="M121 246q26-18 59-21l6 12q-38 12-55 25Zm351-27q29 8 47 5 67-9 161 14v25q-87-28-146-21-42 6-67-8Z" fill="#cdb784" />
-        <Crops />
+        <path d="M231 229q19-5 39 0v12h-42Zm241-10q29 8 47 5 67-9 161 14v25q-87-28-146-21-42 6-67-8Z" fill="#d5bf8d" />
+        <Fields />
         <MarketStall />
-        <Bridge />
-        <g className="about-produce-cart">
-          <path d="M-16-16h36l7-6" fill="none" stroke="#53452e" strokeWidth="3" strokeLinecap="round" />
-          <g fill="#ed8555"><circle cx="-10" cy="-22" r="5" /><circle cx="-2" cy="-24" r="6" /><circle cx="7" cy="-22" r="5" /></g>
-          <path d="M7-21q-1-11 5-12l1 9q5-9 10-7-3 8-11 12Z" fill="#437446" />
-          <path d="M-19-20h39l-3 12h-33Z" fill="#d1984f" stroke="#765334" strokeWidth="2" />
-          <path d="M-15-15h31" stroke="#f2c582" strokeWidth="2" />
-          <g fill="#354b3f" stroke="#f0c988" strokeWidth="1.5"><circle cx="-10" cy="-4" r="4" /><circle cx="13" cy="-4" r="4" /></g>
-        </g>
+        <g transform="translate(136 23) scale(.70 .90)"><Bridge /></g>
+        <HarvestCart />
       </svg>
-      <figcaption><span>ফসলের মাঠ</span><span className="about-crossing" aria-hidden="true" /><span>স্থানীয় হাট</span></figcaption>
+      <figcaption><span>তিন ক্ষেতের ফসল</span><span className="about-crossing" aria-hidden="true" /><span>এক ক্রেতার অর্ডার</span></figcaption>
     </figure>
   );
 }

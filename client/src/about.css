@@ -48,25 +48,56 @@
 .about-people h2 { font-size: 1.35rem; line-height: 1.35; font-weight: 600; color: var(--color-primary); }
 .about-people p { margin-block: .35rem; max-width: 29rem; color: var(--color-on-surface-variant); }
 .about-people .text-link { display: inline-flex; gap: .5rem; align-items: center; min-height: 2.75rem; }
-.about-produce-cart { transform: translate(324px, 200px); }
+.about-landscape { --harvest-cycle: 13s; }
+.about-flock { transform: translate(230px, 65px); }
+.about-produce-cart { transform: translate(363px, 203px); }
+.about-harvest { transform: var(--loaded); }
 @media (prefers-reduced-motion: no-preference) {
-  .about-stalk { transform-origin: 0 0; animation: about-breeze 4.8s ease-in-out infinite alternate; }
-  .about-produce-cart { animation: about-delivery 9s linear infinite; }
+  .about-stalk { animation: about-breeze 4.8s ease-in-out infinite; }
+  .about-flock { animation: about-flight 24s linear -7s infinite; }
+  .about-wings { animation: about-wingbeat 1.15s ease-in-out infinite; }
+  .about-harvest { animation: about-gather var(--harvest-cycle) ease-in-out infinite; }
+  .about-spokes { animation: about-roll var(--harvest-cycle) linear infinite; }
+  .about-produce-cart { animation: about-delivery var(--harvest-cycle) linear infinite; }
   .about-people .in-view { animation: about-arrive .5s ease-out backwards; }
   .about-people .in-view + .in-view { animation-delay: .09s; }
 }
-@keyframes about-breeze { from { transform: rotate(-3deg); } to { transform: rotate(5deg); } }
+@keyframes about-breeze {
+  0%, 75%, 100% { transform: rotate(-2deg); }
+  35% { transform: rotate(10deg); }
+  54% { transform: rotate(-4deg); }
+}
+@keyframes about-flight {
+  0% { transform: translate(-16px, 68px); }
+  48% { transform: translate(345px, 40px); }
+  100% { transform: translate(755px, 66px); }
+}
+@keyframes about-wingbeat {
+  0%, 45%, 100% { transform: scaleY(1); }
+  76% { transform: scaleY(-.55); }
+}
+/* The three crates move in cart coordinates, then ride in their own slots. */
+@keyframes about-gather {
+  0%, 8% { transform: var(--pickup); }
+  21% { transform: var(--bend); }
+  34%, 81% { transform: var(--loaded); }
+  90%, 100% { transform: var(--unloaded); }
+}
 @keyframes about-delivery {
-  0%, 8% { opacity: 0; transform: translate(125px, 245px); }
-  15% { opacity: 1; transform: translate(162px, 234px) rotate(-9deg); }
-  28% { transform: translate(221px, 214px) rotate(-13deg); }
-  40% { transform: translate(277px, 203px) rotate(-6deg); }
-  50% { transform: translate(324px, 200px); }
-  60% { transform: translate(373px, 203px) rotate(6deg); }
-  72% { transform: translate(429px, 215px) rotate(13deg); }
-  82% { transform: translate(477px, 232px) rotate(8deg); }
-  91%, 96% { opacity: 1; transform: translate(518px, 234px); }
+  0% { opacity: 0; transform: var(--parked); }
+  4%, 38% { opacity: 1; transform: var(--parked); }
+  46% { transform: translate(283px, 220px) rotate(-12deg); }
+  55% { transform: translate(331px, 206px) rotate(-6deg); }
+  61% { transform: translate(363px, 203px); }
+  67% { transform: translate(396px, 206px) rotate(6deg); }
+  74% { transform: translate(441px, 220px) rotate(12deg); }
+  78% { transform: translate(471px, 233px) rotate(6deg); }
+  81%, 96% { opacity: 1; transform: translate(518px, 234px); }
   100% { opacity: 0; transform: translate(518px, 234px); }
+}
+@keyframes about-roll {
+  0%, 38% { transform: rotate(0); }
+  81%, 100% { transform: rotate(5turn); }
 }
 @keyframes about-arrive { from { opacity: .25; transform: translateY(7px); } }
 @media (max-width: 740px) {
