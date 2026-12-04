@@ -25,6 +25,8 @@ const namesByRegion = [
 ];
 const bangla = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
 const dayMs = 86400000;
+// Every district has regular and occasional suppliers; all three appear in a week.
+const salesRotation = [0, 1, 0, 2, 0, 1, 0];
 const dateInDhaka = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' });
 function identity(slot) {
   return {
@@ -126,7 +128,7 @@ async function recordSalesDay(transaction, completedAt) {
   const harvestDate = dateInDhaka.format(createdAt), availableDate = dateInDhaka.format(completedAt);
   for (const [r, region] of regions.entries()) {
     for (const [j, p] of products.entries()) {
-      const f = (day + j) % 3;
+      const f = (salesRotation[(day + j) % salesRotation.length] + r) % 3;
       const farmer = marketFarmers[r * 3 + f], buyer = marketBuyers[(day + r + j) % marketBuyers.length];
       const unit = p.piece ? 'piece' : f === 2 ? 'ton' : 'kg';
       const scale = unit === 'ton' ? 1000 : 1;
@@ -156,10 +158,10 @@ async function recordSalesDay(transaction, completedAt) {
 }
 
 // A completed batch and its date marker commit together. Running again next
-// week fills only the missing days needed for the two seven-day comparison.
+// week fills only the missing days needed for the current seven-day report.
 export async function fillMarketHistory(transaction, SeedVersion, now = new Date()) {
   const today = new Date(dateInDhaka.format(now) + 'T00:00:00+06:00');
-  const dates = Array.from({ length: 14 }, (_, i) => new Date(today.getTime() - (13 - i) * dayMs));
+  const dates = Array.from({ length: 7 }, (_, i) => new Date(today.getTime() - (6 - i) * dayMs));
   const marker = date => 'market-sales-' + dateInDhaka.format(date);
   const existing = await SeedVersion.findAll({ where: { name: { [Op.in]: dates.map(marker) } }, transaction });
   const recorded = new Set(existing.map(row => row.name));

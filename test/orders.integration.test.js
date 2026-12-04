@@ -165,16 +165,21 @@ if (process.env.AUTH_INTEGRATION !== '1') {
     assert.equal((await brief('buyer')).status, 403);
     assert.equal((await list('invalid')).status, 422);
     assert.equal((await list('action', 'farmer3')).data.orders.length, 0);
-    assert.deepEqual((await brief('farmer3')).data.entries, []);
+    const empty = (await brief('farmer3')).data;
+    assert.equal(empty.first, null);
+    assert.deepEqual(empty.preparation, []);
     const pending = (await list('action')).data;
     assert.deepEqual(pending.counts, { all: 1, action: 1, waiting: 0, closed: 0 });
     assert.equal(pending.orders[0].stage, 'pending');
     assert.equal(pending.orders[0].portion.quantity, '300.000');
     assert.doesNotMatch(JSON.stringify(pending), /phone|address|snapshot|buyerId/i);
     const summary = (await brief('farmer1')).data;
-    assert.equal(summary.entries[0].orderId, order.id);
-    assert.equal(summary.entries[0].stage, 'pending');
+    assert.equal(summary.first.orderId, order.id);
+    assert.equal(summary.first.stage, 'pending');
     let part = (await respond(order, 'farmer1')).data.order.portions[0];
+    const prep = (await brief('farmer1')).data.preparation;
+    assert.equal(prep.length, 1);
+    assert.deepEqual(prep[0].orders, [{ orderId: order.id, quantity: '300.000' }]);
     for (const stage of ['preparing', 'ready_for_collection', 'collected', 'delivered']) {
       const result = await request('orders/portions/' + part.id + '/progress', {
         actor: 'farmer1', method: 'POST', body: { version: part.version, progress: stage },
@@ -182,6 +187,11 @@ if (process.env.AUTH_INTEGRATION !== '1') {
       part = result.data.order.portions[0];
     }
     assert.equal((await list('waiting')).data.orders[0].stage, 'waiting');
+    const delivered = (await brief('farmer1')).data;
+    assert.equal(delivered.first, null);
+    assert.deepEqual(delivered.preparation, []);
+    assert.equal(delivered.waiting.count, 1);
+    assert.equal(delivered.waiting.orderId, order.id);
     assert.equal((await list('action', 'farmer2')).data.orders[0].stage, 'pending');
     const received = await request('orders/' + order.id + '/portions/' + part.id + '/receipt', {
       method: 'POST', body: { version: part.version },

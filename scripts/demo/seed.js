@@ -14,6 +14,7 @@ import { placeOrder, previewOrder, respondToOrder } from '../../src/services/ord
 import { confirmReplacement, previewReplacement } from '../../src/services/replacements.js';
 import { farmers, buyers, listings, demands, redPotatoLot, redPotatoDemand } from './fixtures.js';
 
+import { seedOrderWork } from './order-work.js';
 import { marketFarmers, marketBuyers, marketLots, marketDemands, localBuyers, localDemands,
   fillMarketHistory, varyExistingMarketQuantities } from './market.js';
 
@@ -239,7 +240,14 @@ async function seed() {
         }
         await SeedVersion.create({ name: namesVersion }, { transaction });
       }
-      if (!process.argv.includes('--market')) return { base };
+      let work = 0;
+      const seedWorkOnce = async (name, growers, customers, expanded) => {
+        if (await SeedVersion.findByPk(name, { transaction })) return;
+        work += await seedOrderWork(transaction, growers, customers, expanded);
+        await SeedVersion.create({ name }, { transaction });
+      };
+      await seedWorkOnce('basic-farmer-order-work', farmers, buyers, false);
+      if (!installed && !process.argv.includes('--market')) return { base, work };
       if (!installed) {
         const { farms, businesses } = await createAccounts(transaction, admin, await demoPassword(), files, marketFarmers, marketBuyers);
         await createInventory(transaction, farms, files, marketLots);
@@ -249,14 +257,16 @@ async function seed() {
         await SeedVersion.create({ name: namesVersion }, { transaction });
       }
       const localVersion = 'district-buyer-baskets';
-      const addedLocalBuyers = !await SeedVersion.findByPk(localVersion, { transaction });
+      const addedLocalBuyers = process.argv.includes('--market') && !await SeedVersion.findByPk(localVersion, { transaction });
       if (addedLocalBuyers) {
         const { businesses } = await createAccounts(transaction, admin, await demoPassword(), files, [], localBuyers);
         await createDemands(transaction, businesses, localDemands);
         await SeedVersion.create({ name: localVersion }, { transaction });
       }
+      await seedWorkOnce('market-farmer-order-work', marketFarmers, [...marketBuyers, ...localBuyers], true);
+      if (!process.argv.includes('--market')) return { base, work };
       const sales = await fillMarketHistory(transaction, SeedVersion);
-      return { base, addedMarket: !installed, addedLocalBuyers, sales };
+      return { base, work, addedMarket: !installed, addedLocalBuyers, sales };
     });
   } catch (error) {
     await Promise.all([deleteListingPhotos(files.photos), deleteBuyerDocuments(files.documents)]);
@@ -273,6 +283,7 @@ try {
     installed: 'Demo already installed. Your demo activity has been preserved.',
     'missing-actors': 'Existing demo preserved. The red potato example needs the original farmer3 and buyer accounts.',
   }[result.base]);
+  console.log('New in-progress demo orders:', result.work);
   if (result.sales !== undefined) {
     if (result.addedMarket) console.log('Added six districts of market data: 18 farmers, 6 buyers, 126 listings and 42 active demands.');
     if (result.addedLocalBuyers) console.log(`Added ${localBuyers.length} local buyers and ${localDemands.length} district crop demands.`);

@@ -483,8 +483,14 @@ button.progress-node:focus-visible {
 .work-card-footer .button { min-height: 36px; padding: .35rem .7rem; }
 .work-details { margin-inline-start: auto; color: var(--color-primary); font-size: .875rem; }
 .work-feedback { margin-bottom: .6rem; color: var(--color-primary); }
-.work-brief li { padding-block: .65rem; border-top: 1px solid var(--color-outline-variant); }
-.work-brief li p { margin-block: .2rem; }
+.work-brief .work-first { margin-top: .75rem; padding: .85rem 1rem; border-radius: .65rem; background: var(--color-surface-container); }
+.work-first > strong { display: block; margin-top: .25rem; font-size: 1.15rem; color: var(--color-primary); }
+.work-brief .brief-tip { margin-bottom: 0; font-size: .875rem; }
+.brief-prep { margin-block: .9rem; }
+.brief-crop { margin-block: .35rem; }
+.brief-crop summary { padding-block: .35rem; cursor: pointer; }
+.brief-crop li { display: flex; justify-content: space-between; gap: .5rem; padding: .3rem .65rem; }
+.work-brief .brief-line { border-top: 1px solid var(--color-outline-variant); padding-top: .55rem; }
 @media (max-width: 580px) {
   .farmer-work .market-heading { display: grid; grid-template-columns: 1fr auto; gap: .6rem; }
   .work-tools { display: contents; }
