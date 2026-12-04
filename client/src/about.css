@@ -1,0 +1,77 @@
+.about-page {
+  padding-block: clamp(1.75rem, 4.8vw, 4.5rem) clamp(1.8rem, 4vw, 3.5rem);
+}
+.about-story {
+  display: grid;
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+  gap: clamp(1.5rem, 5vw, 5rem);
+  align-items: center;
+}
+.about-story h1 {
+  font: 500 clamp(2.35rem, 4.2vw, 4.1rem)/1.3 var(--font-display);
+  color: var(--color-primary);
+}
+.about-story h1 span { color: var(--color-surface-tint); }
+.about-story p {
+  max-width: 26rem; margin-top: 1rem;
+  font-size: clamp(1rem, 1.35vw, 1.15rem); line-height: 1.7;
+  color: var(--color-on-surface-variant);
+}
+.about-landscape {
+  margin: 0;
+  border: 1px solid var(--color-outline-variant); border-radius: 1rem;
+  overflow: hidden; background: var(--color-surface-container-lowest);
+}
+.about-landscape > svg { width: 100%; height: auto; display: block; }
+.about-landscape figcaption {
+  display: flex; align-items: center; gap: 1rem;
+  padding: .6rem 1.1rem; color: var(--color-on-surface-variant);
+  font-size: .875rem; font-weight: 500;
+}
+.about-crossing { height: 1px; flex: 1; background: var(--color-outline-variant); position: relative; }
+.about-crossing::after {
+  content: ''; position: absolute; right: 0; top: -2px;
+  width: 5px; height: 5px; border: solid var(--color-outline);
+  border-width: 1px 1px 0 0; transform: rotate(45deg);
+}
+.about-people {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: clamp(1.75rem, 4.4vw, 3.75rem);
+  padding-top: clamp(1.4rem, 3vw, 2.25rem); border-top: 1px solid var(--color-outline-variant);
+}
+.about-people article { display: flex; align-items: flex-start; gap: 1rem; }
+.about-people article + article {
+  padding-left: clamp(1.5rem, 4vw, 3.5rem); border-left: 1px solid var(--color-outline-variant);
+}
+.about-people article > svg { margin-top: .18rem; color: var(--color-surface-tint); }
+.about-people article + article > svg { color: var(--color-secondary); }
+.about-people h2 { font-size: 1.35rem; line-height: 1.35; font-weight: 600; color: var(--color-primary); }
+.about-people p { margin-block: .35rem; max-width: 29rem; color: var(--color-on-surface-variant); }
+.about-people .text-link { display: inline-flex; gap: .5rem; align-items: center; min-height: 2.75rem; }
+.about-produce-cart { transform: translate(324px, 200px); }
+@media (prefers-reduced-motion: no-preference) {
+  .about-stalk { transform-origin: 0 0; animation: about-breeze 4.8s ease-in-out infinite alternate; }
+  .about-produce-cart { animation: about-delivery 9s linear infinite; }
+  .about-people .in-view { animation: about-arrive .5s ease-out backwards; }
+  .about-people .in-view + .in-view { animation-delay: .09s; }
+}
+@keyframes about-breeze { from { transform: rotate(-3deg); } to { transform: rotate(5deg); } }
+@keyframes about-delivery {
+  0%, 8% { opacity: 0; transform: translate(125px, 245px); }
+  15% { opacity: 1; transform: translate(162px, 234px) rotate(-9deg); }
+  28% { transform: translate(221px, 214px) rotate(-13deg); }
+  40% { transform: translate(277px, 203px) rotate(-6deg); }
+  50% { transform: translate(324px, 200px); }
+  60% { transform: translate(373px, 203px) rotate(6deg); }
+  72% { transform: translate(429px, 215px) rotate(13deg); }
+  82% { transform: translate(477px, 232px) rotate(8deg); }
+  91%, 96% { opacity: 1; transform: translate(518px, 234px); }
+  100% { opacity: 0; transform: translate(518px, 234px); }
+}
+@keyframes about-arrive { from { opacity: .25; transform: translateY(7px); } }
+@media (max-width: 740px) {
+  .about-story { grid-template-columns: 1fr; gap: 1.4rem; }
+  .about-story p { margin-top: .6rem; }
+  .about-people { grid-template-columns: 1fr; gap: 1.1rem; }
+  .about-people article + article { border: 0; padding-left: 0; }
+}
