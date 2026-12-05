@@ -415,6 +415,16 @@ npm run preview
 
 বিল্ড `client/dist`-এ তৈরি হবে। প্রোডাকশন হোস্টিং যুক্ত করার সময়ে ফ্রন্টএন্ডের সব রুটকে `index.html`-এ পাঠানোর SPA fallback এবং `/api`-র জন্য Express proxy আলাদাভাবে কনফিগার করতে হবে। Vite-এর development proxy প্রোডাকশন বিল্ডে থাকে না।
 
+### Vercel ফ্রন্টএন্ড ও Railway ব্যাকএন্ড
+
+Vercel-এর Root Directory `client`, Build Command `npm run build` এবং Output Directory `dist` রাখুন। `shared/` থেকে import করার জন্য প্রয়োজন হলে Root Directory-এর বাইরের source files অন্তর্ভুক্ত করার সেটিং চালু করুন। Vercel-এর environment variable `VITE_API_BASE_URL=/api` রাখুন।
+
+`client/vercel.json`-এ `/api/:path*` অনুরোধ Railway-এর Express API-তে পাঠানোর rewrite এবং বাকি frontend route-এর জন্য `index.html` fallback রয়েছে। Railway backend-এর ঠিকানা বদলালে ওই rewrite-এর destination-ও বদলান। API-র 404 উত্তর frontend HTML-এ বদলে দেওয়া হয় না। একই Vercel origin দিয়ে API ব্যবহার করায় বিদ্যমান `SameSite=Lax` session cookie কাজ করতে পারে।
+
+Railway backend-এর Variables-এ `CLIENT_ORIGIN=https://fieldbridge-cwa.vercel.app` এবং `HOST=0.0.0.0` দিন। `CLIENT_ORIGIN`-এ শেষে `/` দেবেন না। `PORT` ও Railway domain-এর target port মিলতে হবে। ব্যাকএন্ডে `NODE_ENV=production` রাখলে session cookie-তে `Secure` চালু থাকে।
+
+পরিবর্তন Git-এ push করে Vercel redeploy করুন; environment variable পরিবর্তন করলেও নতুন build প্রয়োজন। তারপর frontend domain-এর `/api/health` খুলে Railway-এর JSON উত্তর আসে কি না এবং `/login` সরাসরি খুলে পাতা পাওয়া যায় কি না যাচাই করুন। [Vercel rewrite নির্দেশনা](https://vercel.com/docs/routing/rewrites)
+
 ## নকশার সিদ্ধান্ত
 
 `DESIGN.md`-এর ওপরের টোকেন তালিকাকে এই ধাপের রঙের মূল উৎস ধরা হয়েছে। নিচের বর্ণনামূলক অংশে ভিন্ন রঙ রয়েছে; সেটিকে মিশিয়ে দ্বিতীয় প্যালেট করা হয়নি। সব রঙ `client/src/tokens.css`-এ এবং responsive নকশা `client/src/styles.css`-এ আছে।
