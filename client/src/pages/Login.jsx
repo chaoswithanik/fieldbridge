@@ -6,6 +6,7 @@ import FormField from '../components/FormField.jsx';
 import DemoAccounts from '../components/DemoAccounts.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { apiRequest } from '../lib/api.js';
+import { demoAccountsEnabled } from '../lib/demo.js';
 
 export default function Login() {
   const { user, acceptUser } = useAuth();
@@ -69,7 +70,7 @@ export default function Login() {
           <span className="eyebrow">আপনার ফিল্ডব্রিজ অ্যাকাউন্ট</span>
           <h2 className="auth-card-title">প্রবেশ করুন</h2>
         </div>
-        {import.meta.env.DEV && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname) &&
+        {demoAccountsEnabled &&
           <DemoAccounts disabled={busy} onSelect={({ identifier, password }) => {
             setForm({ identifier, password });
             setFields({});

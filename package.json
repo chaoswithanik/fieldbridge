@@ -12,6 +12,7 @@
     "start": "node src/server.js",
     "demo": "node scripts/demo/seed.js",
     "demo:market": "node scripts/demo/seed.js --market",
+    "demo:repair-photos": "node scripts/restore-demo-photos.js",
     "db:check": "node scripts/check-database.js",
     "db:migrate": "node scripts/migrate.js",
     "admin": "node scripts/create-admin.js",

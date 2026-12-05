@@ -12,6 +12,7 @@ import { farmerRouter } from './routes/farmer.js';
 import { marketplaceRouter } from './routes/marketplace.js';
 import { ordersRouter } from './routes/orders.js';
 import { notificationsRouter } from './routes/notifications.js';
+import { demoRouter } from './routes/demo.js';
 
 export const app = express();
 
@@ -34,6 +35,7 @@ app.use(
   express.static(avatarDirectory, { dotfiles: 'deny', index: false, maxAge: '1d' }),
 );
 app.use('/api/auth', authRouter);
+app.use('/api/demo', demoRouter);
 app.use('/api/buyer', buyerRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/farmer', farmerRouter);

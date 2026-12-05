@@ -425,6 +425,34 @@ Railway backend-এর Variables-এ `CLIENT_ORIGIN=https://fieldbridge-cwa.verc
 
 পরিবর্তন Git-এ push করে Vercel redeploy করুন; environment variable পরিবর্তন করলেও নতুন build প্রয়োজন। তারপর frontend domain-এর `/api/health` খুলে Railway-এর JSON উত্তর আসে কি না এবং `/login` সরাসরি খুলে পাতা পাওয়া যায় কি না যাচাই করুন। [Vercel rewrite নির্দেশনা](https://vercel.com/docs/routing/rewrites)
 
+### হোস্ট করা সাইটে ডেমো অ্যাকাউন্টের মেনু
+
+Railway backend-এর Variables-এ দিন:
+
+```env
+DEMO_MODE=true
+DEMO_LOGIN_PASSWORD=<আগে তৈরি ডেমো অ্যাকাউন্টগুলোর পাসওয়ার্ড>
+```
+
+আগে ডেমো seed করা থাকলে Railway SSH-তে `cat /app/uploads/demo-login.txt` দিয়ে পাওয়া আগের মানটিই ব্যবহার করুন। এই সেটিং বিদ্যমান অ্যাকাউন্টের পাসওয়ার্ড বদলায় না। পরিবেশে পাসওয়ার্ড রাখলে redeploy-এর পরে ফাইল হারালেও মেনু কাজ করতে পারে। নতুন ডেমো তৈরি করলে seed-ও এই পাসওয়ার্ড ব্যবহার করে।
+
+Vercel frontend-এর Variables-এ `VITE_DEMO_MODE=true` দিয়ে দুই service redeploy করুন। লগইন পাতার মেনু তখন `/api/demo/accounts` থেকে কৃষক, ক্রেতা ও নির্দিষ্ট seed-এর ডেমো অ্যাডমিন দেখায়। অ্যাকাউন্ট বেছে নিলে পরিচয় ও পাসওয়ার্ড ফর্মে বসবে; তারপর প্রবেশের বোতামে চাপুন। নিজের তৈরি অ্যাডমিন বা অন্য ব্যক্তিগত অ্যাকাউন্ট এই তালিকায় আসে না।
+
+এটি চালু করলে তালিকার demo account-গুলো সাইটের দর্শকেরা ব্যবহার করতে পারবেন। `DEMO_LOGIN_PASSWORD` শুধুমাত্র backend-এ রাখুন; কোনো `VITE_` variable-এ পাসওয়ার্ড রাখবেন না। মেনু বন্ধ করতে backend-এ `DEMO_MODE=false` এবং frontend-এ `VITE_DEMO_MODE=false` দিন। স্থানীয় Vite server-এর আগের demo menu অপরিবর্তিতভাবে ব্যবহার করা যায়।
+
+### ডেমোর ফসলের ছবি হারিয়ে গেলে
+
+MySQL-এ ছবি রাখা হয় না; শুধু filename থাকে। Railway backend redeploy করলে temporary `uploads/` ফোল্ডারের ছবি হারাতে পারে। `DEMO_MODE=true` থাকলে server চালুর সময় seed-এর অপরিবর্তিত নমুনা বিজ্ঞাপনের হারানো crop photo প্রকল্পের সাতটি bundled ছবি থেকে আগের filename-এ ফিরিয়ে আনা হয়। অ্যাকাউন্ট, মজুত, অর্ডার ও আগে থাকা ছবিতে পরিবর্তন হয় না।
+
+চালু backend-এ Railway SSH দিয়েও repair চালানো যায়; production mode পরিবর্তন করতে হবে না:
+
+```bash
+cd /app
+npm run demo:repair-photos
+```
+
+এটি শুধু নির্দিষ্ট seed-এর কৃষক, নমুনা description এবং একটি photo-সহ বিজ্ঞাপনের হারানো ছবি ফিরিয়ে আনে। সাধারণ ব্যবহারকারীর upload, বদলে দেওয়া description বা একাধিক ছবির বিজ্ঞাপন, profile photo এবং ক্রেতার নথি পুনরুদ্ধার করে না। নতুন upload ও নথি টিকিয়ে রাখতে backend service-এ `/app/uploads`-এ persistent volume বা আলাদা object storage ব্যবহার করুন।
+
 ## নকশার সিদ্ধান্ত
 
 `DESIGN.md`-এর ওপরের টোকেন তালিকাকে এই ধাপের রঙের মূল উৎস ধরা হয়েছে। নিচের বর্ণনামূলক অংশে ভিন্ন রঙ রয়েছে; সেটিকে মিশিয়ে দ্বিতীয় প্যালেট করা হয়নি। সব রঙ `client/src/tokens.css`-এ এবং responsive নকশা `client/src/styles.css`-এ আছে।

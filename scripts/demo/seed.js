@@ -8,6 +8,7 @@ import { env } from '../../src/config/env.js';
 import { migrationRunner } from '../../src/config/migrations.js';
 import { hashPassword } from '../../src/lib/crypto.js';
 import { models } from '../../src/models/index.js';
+import { demoAdminId } from '../../src/lib/demo-identities.js';
 import { saveListingPhotos, deleteListingPhotos } from '../../src/services/listing-photos.js';
 import { saveBuyerDocuments, deleteBuyerDocuments } from '../../src/services/buyer-documents.js';
 import { placeOrder, previewOrder, respondToOrder } from '../../src/services/orders.js';
@@ -18,7 +19,7 @@ import { seedOrderWork } from './order-work.js';
 import { marketFarmers, marketBuyers, marketLots, marketDemands, localBuyers, localDemands,
   fillMarketHistory, varyExistingMarketQuantities } from './market.js';
 
-const adminId = 'fbde0000-0000-4000-8000-000000000001';
+const adminId = demoAdminId;
 const email = (key) => `${key}@fieldbridge.example`;
 const phone = (index) => `0170009${String(index).padStart(4, '0')}`;
 const uploads = new URL('../../uploads/', import.meta.url);
@@ -49,15 +50,20 @@ async function writeDemoDirectory() {
 }
 
 async function demoPassword() {
+  const configured = env.demo.password;
+  if (configured && (configured.length < 12 || configured.length > 128))
+    throw new Error('DEMO_LOGIN_PASSWORD needs 12–128 characters.');
   await mkdir(uploads, { recursive: true });
   try {
-    await writeFile(passwordFile, randomBytes(18).toString('base64url') + '\n', {
+    await writeFile(passwordFile, (configured || randomBytes(18).toString('base64url')) + '\n', {
       flag: 'wx', mode: 0o600,
     });
   } catch (error) {
     if (error.code !== 'EEXIST') throw error;
   }
   const password = (await readFile(passwordFile, 'utf8')).trim();
+  if (configured && configured !== password)
+    throw new Error('DEMO_LOGIN_PASSWORD must match the existing uploads/demo-login.txt password.');
   if (password.length < 12) throw new Error('uploads/demo-login.txt needs a password of at least 12 characters.');
   return password;
 }

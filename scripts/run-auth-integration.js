@@ -5,6 +5,7 @@ import { sequelize } from '../src/config/database.js';
 // Each suite owns disposable tables; no CREATE DATABASE grant or shared fixture state.
 const suites = [
   'test/database.integration.test.js',
+  'test/demo.integration.test.js',
   'test/auth.integration.test.js',
   'test/requirements.integration.test.js',
   'test/collective.integration.test.js',

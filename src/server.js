@@ -1,12 +1,20 @@
 import { startMatchWorker } from './services/requirement-alerts.js';
+import { restoreDemoPhotos } from './services/demo-photos.js';
 import { app } from './app.js';
 import { env } from './config/env.js';
 import { sequelize, isDatabaseConfigured } from './config/database.js';
 
 let stopMatchWorker;
+let demoPhotoRepair;
 const server = app.listen(env.port, env.host, (error) => {
   if (error) return;
   if (isDatabaseConfigured) stopMatchWorker = startMatchWorker();
+  if (isDatabaseConfigured && env.demo.enabled) {
+    demoPhotoRepair = restoreDemoPhotos()
+      .then(result => console.log('Demo crop photo repair:', result))
+      .catch(error => console.error('Demo crop photo repair failed:', error.name,
+        error.original?.code ?? error.code ?? ''));
+  }
   console.log(`ফিল্ডব্রিজ সার্ভার: http://${env.host}:${env.port}`);
   if (!isDatabaseConfigured) {
     console.log('ডেটাবেস এখনো কনফিগার করা হয়নি। .env যোগ করে npm run db:check চালান।');
@@ -27,6 +35,7 @@ function shutdown() {
   server.close(async () => {
     try {
       await stopMatchWorker?.();
+      await demoPhotoRepair;
       await sequelize?.close();
     } finally {
       clearTimeout(timeout);

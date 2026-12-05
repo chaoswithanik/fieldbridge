@@ -1,10 +1,16 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, UsersRound } from 'lucide-react';
 import { FloatingPanel } from './CompactPickers.jsx';
+import { apiRequest } from '../lib/api.js';
+import { hostedDemoEnabled } from '../lib/demo.js';
 
 const roles = { farmer: 'কৃষক', buyer: 'ক্রেতা', admin: 'অ্যাডমিন' };
 
 async function loadDemo(path, signal) {
+  if (hostedDemoEnabled) {
+    const data = await apiRequest('demo/accounts' + path, { method: 'POST', cache: 'no-store', signal });
+    return path ? data : data.accounts;
+  }
   const response = await fetch('/__fieldbridge-demo/accounts' + path, { method: 'POST', cache: 'no-store', signal });
   if (!response.ok) throw new Error(response.status === 403
     ? 'ডেমো অ্যাকাউন্ট ব্যবহার করতে লোকাল ডেভ সার্ভার খুলুন।'
