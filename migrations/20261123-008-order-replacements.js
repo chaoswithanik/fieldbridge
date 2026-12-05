@@ -1,6 +1,8 @@
 import { DataTypes } from 'sequelize';
 import { env } from '../src/config/env.js';
 const table = (name) => `${env.database.tablePrefix}${name}`;
+// Keep Sequelize's original constraint name for databases that already ran this migration.
+const replacementConstraint = `${table('order_portions')}_replacement_id_foreign_idx`;
 export async function up({ context: query }) {
   await query.addColumn(table('orders'), 'version', {
     type: DataTypes.INTEGER.UNSIGNED,
@@ -39,12 +41,19 @@ export async function up({ context: query }) {
   await query.addColumn(table('order_portions'), 'replacement_id', {
     type: DataTypes.UUID,
     allowNull: true,
-    references: { model: table('order_replacements'), key: 'id' },
+  });
+  // TiDB validates the foreign key against the schema before each ALTER TABLE.
+  await query.addConstraint(table('order_portions'), {
+    fields: ['replacement_id'],
+    type: 'foreign key',
+    name: replacementConstraint,
+    references: { table: table('order_replacements'), field: 'id' },
     onDelete: 'RESTRICT',
     onUpdate: 'CASCADE',
   });
 }
 export async function down({ context: query }) {
+  await query.removeConstraint(table('order_portions'), replacementConstraint);
   await query.removeColumn(table('order_portions'), 'replacement_id');
   await query.dropTable(table('order_replacements'));
   await query.removeColumn(table('orders'), 'version');

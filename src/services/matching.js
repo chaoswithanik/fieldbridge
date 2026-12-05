@@ -19,13 +19,13 @@ import { marketFarmerJoin, marketListing } from './marketplace.js';
 
 export async function individualRequirementMatches(buyerId, id, query = {}) {
   const { sort, page } = individualMatchQuery(query);
-  // Read a consistent requirement and stock snapshot. Approval edits wait for this read.
+  // TiDB supports FOR UPDATE rather than shared locks. Approval edits wait for this read.
   return sequelize.transaction(
     { isolationLevel: Transaction.ISOLATION_LEVELS.REPEATABLE_READ },
     async (transaction) => {
       const profile = await models.BuyerProfile.findByPk(buyerId, {
         transaction,
-        lock: transaction.LOCK.SHARE,
+        lock: transaction.LOCK.UPDATE,
       });
       if (!profile || profile.status !== 'approved')
         throw new AppError(403, 'মিলে যাওয়া ফসল দেখতে ক্রেতার অনুমোদন নেই।');
@@ -79,7 +79,7 @@ export async function collectiveRequirementMatches(buyerId, id, query = {}) {
     async (transaction) => {
       const profile = await models.BuyerProfile.findByPk(buyerId, {
         transaction,
-        lock: transaction.LOCK.SHARE,
+        lock: transaction.LOCK.UPDATE,
       });
       if (!profile || profile.status !== 'approved')
         throw new AppError(403, 'সম্মিলিত সরবরাহ দেখতে ক্রেতার অনুমোদন নেই।');

@@ -60,7 +60,7 @@ const candidateAttributes = [
 ];
 async function context(buyerId, id, transaction, write = false) {
   if (!uuidPattern.test(id || '')) throw new AppError(404, 'অর্ডারটি খুঁজে পাওয়া যায়নি।');
-  await assertApprovedOrderBuyer(buyerId, transaction, write ? 'UPDATE' : 'SHARE');
+  await assertApprovedOrderBuyer(buyerId, transaction);
   const order = await models.Order.findOne({
     where: { id, buyerId },
     transaction,

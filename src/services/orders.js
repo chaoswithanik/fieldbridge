@@ -49,9 +49,9 @@ export function openQuote(token, buyerId) {
     throw stale();
   }
 }
-export async function assertApprovedOrderBuyer(buyerId, transaction, lock = 'UPDATE') {
+export async function assertApprovedOrderBuyer(buyerId, transaction) {
   const profile = await models.BuyerProfile.findByPk(buyerId, {
-    ...(transaction ? { transaction, lock: transaction.LOCK[lock] } : {}),
+    ...(transaction ? { transaction, lock: transaction.LOCK.UPDATE } : {}),
   });
   if (!profile || profile.status !== 'approved')
     throw new AppError(403, 'অর্ডার পরিচালনার জন্য ক্রেতার অনুমোদন নেই।');

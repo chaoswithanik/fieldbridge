@@ -293,6 +293,41 @@ npm run db:migrate
 
 মাইগ্রেশন `users`, `farmer_profiles`, `buyer_profiles`, `phone_verifications`, `auth_sessions`, `crop_listings`, `purchase_requirements`, `orders`, `order_portions`, `order_items`, `order_replacements`, `notifications` এবং মাইগ্রেশন ইতিহাসের `SequelizeMeta` টেবিল প্রস্তুত করে। একই মাইগ্রেশন বারবার চালালে আগের মাইগ্রেশন আবার চালানো হয় না। অ্যাপ চালুর সময় স্বয়ংক্রিয় `sync`, `alter` বা টেবিল মুছে তৈরি করার কোনো ব্যবস্থা নেই।
 
+## TiDB Cloud Starter
+
+TiDB Cloud-এ **MySQL-compatible Starter** instance তৈরি করুন। Connect প্যানেল থেকে host, port, username ও password নিন। SQL Editor দিয়ে একবার ডেটাবেস তৈরি করুন:
+
+```sql
+CREATE DATABASE fieldbridge CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+মূল `.env` অথবা Render-এর backend environment variables-এ দিন:
+
+```env
+DB_HOST=your-host.tidbcloud.com
+DB_PORT=4000
+DB_NAME=fieldbridge
+DB_USER=your_tidb_username
+DB_PASSWORD=your_tidb_password
+DB_SSL=true
+```
+
+Connect প্যানেলের প্রকৃত host, port ও username ব্যবহার করুন। `client/.env`-এ এই তথ্য দেবেন না। `DB_SSL=true` দিলে TLS 1.2 বা তার পরের সংস্করণ এবং সার্ভারের certificate যাচাই চালু হয়। TiDB Cloud Starter-এর জন্য Node.js-এর নিজস্ব trusted CA যথেষ্ট; certificate verification বন্ধ করার প্রয়োজন নেই। স্থানীয় MySQL-এ TLS না থাকলে `DB_SSL=false` রাখুন। [TiDB-এর Sequelize সংযোগ নির্দেশনা](https://docs.pingcap.com/tidb/stable/dev-guide-sample-application-nodejs-sequelize/)
+
+সংযোগ ও মাইগ্রেশন যাচাই করুন:
+
+```bash
+npm run db:check
+npm run db:migrate
+npm run test:integration
+```
+
+Integration পরীক্ষায় একই ডেটাবেসে এলোমেলো `fb_test_...` prefix-এর পৃথক টেবিল তৈরি ও শেষে মুছে ফেলা হয়; অ্যাপের টেবিল ব্যবহার করা হয় না। প্রথম TiDB সেটআপে এই পরীক্ষা চালিয়ে অর্ডারের প্রতিযোগী অনুরোধ, মজুত সংরক্ষণ ও বিকল্প সরবরাহ যাচাই করুন। MySQL-এর `LOCK IN SHARE MODE`-এর বদলে অনুমোদন যাচাইয়ে `FOR UPDATE` ব্যবহার হয়, এবং নতুন কলাম ও তার foreign key আলাদা statement-এ তৈরি হয়। আগে সম্পন্ন মাইগ্রেশন পুনরায় চালানোর প্রয়োজন নেই।
+
+TiDB শুধু ডেটাবেসের রেকর্ড রাখে। `uploads/`-এর ছবি ও ক্রেতার নথি এখনও backend-এর filesystem-এ থাকে; Render Free-তে এগুলো restart বা redeploy-এর পরে থাকে না।
+
+## API
+
 | API | কাজ |
 | --- | --- |
 | `GET /api/health` | সার্ভার সচল কি না; ডেটাবেসে সংযোগ করে না |
